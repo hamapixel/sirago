@@ -7,7 +7,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods, require_POST
-from .models import Company, CompanyDossier, User
+from .models import Company, CompanyAgent, CompanyDossier, User
 from .views import data, error, field, phone_number
 from .notifications import notify, notify_admins
 from .admin_operations import authorized, audit, change
@@ -84,7 +84,7 @@ def owner_dossier(request):
     user = request.user
     if not user.is_authenticated:
         return error("Connexion requise.", 401)
-    if not user.is_active or user.is_superuser or user.role != User.Role.COMPANY:
+    if not user.is_active or user.is_superuser or user.role != User.Role.COMPANY or CompanyAgent.objects.filter(user=user).exists():
         return error("Accès réservé au responsable.", 403)
     with transaction.atomic():
         company = Company.objects.select_for_update().filter(owner=user).first()
