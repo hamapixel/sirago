@@ -30,8 +30,16 @@
 - Superadmin MFA : consultation des fiches agents depuis la fiche compagnie, notification générique lors de la création. Les documents d'identité des agents, l'approbation indépendante et le blocage administratif des agents restent à intégrer.
 - Migration 0014 additive ; aucune suppression de compte existant.
 
+## 09D — Création assistée et activation (candidat de développement)
+
+- Superadmin MFA : création de voyageurs et de compagnies avec dossier textuel complet. Compte utilisateur initialement inactif et sans mot de passe utilisable.
+- Invitation aléatoire de 256 bits, empreinte SHA-256 en base, expiration de 24 heures, usage unique avec verrou transactionnel. Réémission motivée pour les comptes invités non activés, invalidation de l'ancien code.
+- Code affiché uniquement dans la réponse de création ou de réémission, jamais dans l'URL ni dans l'historique administratif. Transmission manuelle par le Superadmin après vérification du destinataire ; aucun envoi SMS, WhatsApp ou email automatique ni vérification OTP n'est encore raccordé.
+- Le titulaire saisit le code depuis la page de connexion, accepte les conditions de test et définit son mot de passe. Activation du compte puis connexion normale ; la compagnie reste PENDING jusqu'à l'approbation documentaire.
+- Contrôles serveur : CSRF, MFA, limitation de débit, unicité des coordonnées, validation du dossier et du mot de passe, journal administratif sans secret. Réactivation manuelle du voyageur bloquée tant que l'invitation n'est pas consommée.
+- Migration additive 0015. Avant production : définir une procédure de remise sécurisée du code, les conditions d'utilisation définitives et les modalités de vérification des contacts.
+
 ## Étapes restantes (non livrées)
-09D : création administrative et invitations à usage unique pour les comptes compagnie et voyageur.
 09E : MFA obligatoire des responsables, révocation des sessions et contrôles d'accès.
 09F : notifications administratives et journal d'audit étendus.
 09G : recette, tests d'isolation, de concurrence et de sécurité.
