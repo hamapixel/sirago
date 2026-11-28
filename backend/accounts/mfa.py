@@ -248,6 +248,13 @@ class AdminMFAMiddleware:
             # Native admin's password-only form must not be an alternate login path.
             if request.path_info == "/admin" or request.path_info.startswith("/admin/"):
                 return JsonResponse({"detail": "Introuvable."}, status=404)
+        if request.user.is_authenticated and not request.user.is_superuser and request.user.role == User.Role.COMPANY:
+            agent = CompanyAgent.objects.select_related("company").filter(user=request.user).first()
+            if agent and (not agent.access_allowed() or agent.company.status != Company.Status.VERIFIED):
+                logout(request)
+                response = error("Accès agent indisponible.", 401)
+                response["Cache-Control"] = "no-store"
+                return response
         if request.user.is_authenticated and required(request.user):
             version = request.session.get(VERIFIED)
             valid = bool(version) and AdminMFA.objects.filter(
