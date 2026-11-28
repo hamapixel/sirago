@@ -21,10 +21,16 @@
 - Les dossiers textuels ne sont pas chiffrés au niveau applicatif ; chiffrement du volume et des sauvegardes, rétention, rotation de clé, contrôle antivirus et validation juridique restent à traiter avant production.
 - Migration 0013 : table des justificatifs, sans effacement de données. Les compagnies historiquement validées restent actives ; régularisation à planifier.
 
+## 09C — Agents et affectations (candidat de développement)
+
+- Matricule stable calculé à partir de la clé primaire, fiche professionnelle, date de recrutement, dernière connexion et attestation nominative du responsable. Cette attestation n'est pas une vérification indépendante de la pièce d'identité.
+- Pour les nouveaux agents, gare obligatoire sélectionnée parmi les points de départ des trajets actifs de leur propre compagnie. Les agents historiques doivent compléter leur fiche. Jusqu'à régularisation, les agents historiques sans affectation conservent leur périmètre compagnie : il faudra supprimer cette exception avant production.
+- Filtrage serveur des départs, réservations et détails, manifestes JSON/PDF, recherche/validation QR et historique de contrôle selon ville et gare de départ. Les rôles et l'isolation des compagnies restent en vigueur.
+- Les gares sont actuellement identifiées par le couple exact ville / point de départ des trajets existants, pas encore par un référentiel de gares à identifiant stable ; harmoniser les libellés avant production.
+- Superadmin MFA : consultation des fiches agents depuis la fiche compagnie, notification générique lors de la création. Les documents d'identité des agents, l'approbation indépendante et le blocage administratif des agents restent à intégrer.
+- Migration 0014 additive ; aucune suppression de compte existant.
+
 ## Étapes restantes (non livrées)
-
-
-09C : fiche individuelle des agents, affectations et permissions par gare.
 09D : création administrative et invitations à usage unique pour les comptes compagnie et voyageur.
 09E : MFA obligatoire des responsables, révocation des sessions et contrôles d'accès.
 09F : notifications administratives et journal d'audit étendus.
