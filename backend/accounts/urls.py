@@ -1,6 +1,9 @@
 from django.urls import path
 from . import admin_operations, mfa, push, branding, views, agent_views, notifications, support_views, supervision, commission_views, commission_ledger, settlement_views, financial_report
+from . import company_dossier
 urlpatterns = [
+    path("company/dossier/", company_dossier.owner_dossier),
+    path("supervision/companies/<bounded_int:pk>/dossier/correction/", company_dossier.request_correction),
     path("csrf/", views.csrf),
     path("supervision/", supervision.overview),
     path("supervision/profile/", views.update_admin_profile),
