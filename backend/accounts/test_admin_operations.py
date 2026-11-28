@@ -2,7 +2,7 @@ from uuid import uuid4
 from datetime import timedelta
 from django.test import TestCase, Client, override_settings
 from django.utils import timezone
-from .models import User, Company, SupportRequest, AdminMFA, AdminAction, Notification
+from .models import User, Company, SupportRequest, AdminMFA, AdminAction, Notification, CompanyDossier
 from .mfa import VERIFIED
 from fleet.models import Bus, Route, Departure, Booking, BookingLeg
 
@@ -44,6 +44,8 @@ class AdminOperationsTests(TestCase):
         path=f"companies/{self.company.pk}/"
         self.assertEqual(self.post(path,status="VERIFIED",expected_status="PENDING",owner=42).status_code,400)
         self.assertEqual(self.post(path,status="VERIFIED",expected_status="PENDING",confirm=False).status_code,400)
+        self.assertEqual(self.post(path,status="VERIFIED",expected_status="PENDING").status_code,409)
+        CompanyDossier.objects.create(company=self.company,status=CompanyDossier.Status.VERIFIED)
         self.assertEqual(self.post(path,status="VERIFIED",expected_status="PENDING").status_code,200)
         self.assertEqual(self.post(path,status="SUSPENDED",expected_status="PENDING").status_code,409)
         self.assertEqual(self.post(path,status="SUSPENDED",expected_status="VERIFIED").status_code,200)
