@@ -1,5 +1,5 @@
 export type Account = {username?:string;first_name:string;last_name:string;phone:string|null;email:string;role:'TRAVELER'|'COMPANY'|'ADMIN';company_role?:'OWNER'|'CLERK'|'CONTROLLER';agent?:{matricule:string;station_city:string;station_name:string};company:null|{name:string;status:'PENDING'|'VERIFIED'|'REJECTED'|'SUSPENDED';city:string;logo?:string;banner?:string}};
-export type MfaChallenge = {mfa_required:true;stage:'enroll'|'verify'};
+export type MfaChallenge = {mfa_required:true;stage:'enroll'|'verify';role?:'COMPANY'};
 export type LoginResult = Account|MfaChallenge;
 export function isMfaChallenge(result:LoginResult):result is MfaChallenge{return 'mfa_required' in result&&result.mfa_required===true;}
 export function destination(account:Account){return account.role==='ADMIN'?'/superadmin/':account.role==='COMPANY'?'/company/':'/app/'}
