@@ -74,6 +74,8 @@ class CompanyAgent(models.Model):
     user = models.OneToOneField(User, on_delete=models.PROTECT, related_name="company_agent")
     company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="agents")
     role = models.CharField(max_length=16, choices=Role.choices)
+    review_status = models.CharField(max_length=16, default="LEGACY", choices=[("LEGACY","À régulariser"),("PENDING","En attente"),("VERIFIED","Vérifié"),("SUSPENDED","Suspendu")])
+    review_revision = models.PositiveBigIntegerField(default=0)
     station_city = models.CharField(max_length=100, blank=True, default="")
     station_name = models.CharField(max_length=200, blank=True, default="")
     hired_on = models.DateField(null=True, blank=True)
@@ -83,6 +85,16 @@ class CompanyAgent(models.Model):
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(role__in=["CLERK","CONTROLLER"]),name="accounts_agent_role")]
+
+
+class AgentDocument(models.Model):
+    agent = models.ForeignKey(CompanyAgent, on_delete=models.PROTECT, related_name="identity_documents")
+    kind = models.CharField(max_length=16)
+    encrypted_content = models.BinaryField(editable=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["agent", "kind"], name="agent_unique_document")]
 
 
 class Notification(models.Model):
