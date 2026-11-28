@@ -141,13 +141,16 @@ def request_correction(request, pk):
             return error("Compagnie introuvable.", 404)
         dossier = CompanyDossier.objects.filter(company=company).first()
         values, reason = change(request, {"revision"})
-        if not dossier or dossier.status != "SUBMITTED" or type(values["revision"]) is not int or values["revision"] != dossier.revision:
+        if not dossier or dossier.status not in ("SUBMITTED", "VERIFIED") or type(values["revision"]) is not int or values["revision"] != dossier.revision:
             return error("Dossier non soumis ou modifié. Actualisez la fiche.", 409)
+        if company.status not in (Company.Status.PENDING, Company.Status.VERIFIED):
+            return error("Compagnie indisponible.", 409)
+        previous = "KYB_" + dossier.status
         dossier.status = CompanyDossier.Status.CORRECTION
         dossier.correction_reason = reason
         dossier.revision += 1
         dossier.save()
-        audit(request, "COMPANY", company, "KYB_SUBMITTED", "KYB_CORRECTION", reason)
+        audit(request, "COMPANY", company, previous, "KYB_CORRECTION", reason)
         notify(company.owner_id, "COMPANY_REVIEW", "Dossier à compléter",
                "Consultez votre dossier administratif pour connaître les corrections demandées.")
         return JsonResponse(serialize(company, dossier))
