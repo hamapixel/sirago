@@ -1,8 +1,12 @@
+from io import BytesIO
+from PIL import Image
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.cache import cache
 from django.test import Client, TestCase, override_settings
-from .models import Company, CompanyDossier, CompanyAgent, User, Notification, AdminAction
+from .models import Company, CompanyDossier, CompanyDocument, CompanyAgent, User, Notification, AdminAction
 from .test_helpers import force_mfa_login
 from .company_dossier import FIELDS
+from .company_documents import REQUIRED, encrypt
 
 
 @override_settings(SIRAGO_ADMIN_MFA_REQUIRED=True)
@@ -23,6 +27,13 @@ class CompanyDossierTests(TestCase):
         self.values={key:"Exemple" for key in FIELDS}
         self.values.update(country="Mali",business_phone="70000000",business_email="demo@example.com",trade_name="Transport Demo",rccm="RCCM-TEST-123",nif="NIF-TEST-123")
 
+    def prepare_documents(self):
+        dossier, _ = CompanyDossier.objects.get_or_create(company=self.company)
+        out = BytesIO()
+        Image.new("RGB", (100,100), "white").save(out, format="JPEG")
+        for kind in REQUIRED:
+            CompanyDocument.objects.update_or_create(dossier=dossier,kind=kind,defaults={"encrypted_content":encrypt(dossier.pk,kind,out.getvalue())})
+
     def post(self,action="save",revision=0,details=None):
         return self.client.post(self.base,{"action":action,"revision":revision,"details":self.values if details is None else details},content_type="application/json")
 
@@ -33,6 +44,8 @@ class CompanyDossierTests(TestCase):
         self.assertFalse(CompanyDossier.objects.exists())
         self.assertEqual(self.post(details={"legal_name":"Essai"}).status_code,200)
         self.assertEqual(self.post("submit",1,{"legal_name":"Essai"}).status_code,400)
+        self.assertEqual(self.post("submit",1).status_code,409)
+        self.prepare_documents()
         self.assertEqual(self.post("submit",1).status_code,200)
         self.assertEqual(self.post("save",2).status_code,409)
         row=CompanyDossier.objects.get(company=self.company)
@@ -43,6 +56,7 @@ class CompanyDossierTests(TestCase):
 
     def test_access_and_no_cross_company_disclosure(self):
         self.assertEqual(Client().get(self.base).status_code,401)
+        self.prepare_documents()
         self.assertEqual(self.post("submit").status_code,200)
         other=Client()
         other.force_login(self.other)
@@ -60,6 +74,7 @@ class CompanyDossierTests(TestCase):
         self.assertEqual(csrf.post(self.base,{},content_type="application/json").status_code,403)
 
     def test_correction_and_versioning(self):
+        self.prepare_documents()
         self.assertEqual(self.post("submit").status_code,200)
         admin=Client()
         force_mfa_login(admin,self.admin)
@@ -78,5 +93,66 @@ class CompanyDossierTests(TestCase):
         self.assertEqual(self.post(details={**self.values,"business_phone":"123"}).status_code,400)
         self.assertEqual(self.post(details={**self.values,"country":"Autre"}).status_code,400)
         self.assertFalse(CompanyDossier.objects.exists())
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.status,"PENDING")
+
+    def test_private_upload_normalizes_and_encrypts(self):
+        self.assertEqual(self.post().status_code,200)
+        url=self.base+"documents/RCCM/"
+        def scan():
+            out=BytesIO()
+            Image.new("RGB",(80,100),"white").save(out,format="PNG")
+            return SimpleUploadedFile("test.png",out.getvalue(),content_type="image/png")
+        self.assertEqual(self.client.post(url,{"revision":"1","file":SimpleUploadedFile("fake.png",b"<script>bad</script>")}).status_code,400)
+        result=self.client.post(url,{"revision":"1","file":scan()})
+        self.assertEqual(result.status_code,200,result.content)
+        self.assertEqual(result.json()["revision"],2)
+        doc=CompanyDocument.objects.get()
+        self.assertFalse(bytes(doc.encrypted_content).startswith(b"\xff\xd8"))
+        response=self.client.get(url)
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response["Content-Type"],"image/jpeg")
+        self.assertTrue(response.content.startswith(b"\xff\xd8"))
+        self.assertIn("no-store",response["Cache-Control"])
+        self.assertIn("attachment",response["Content-Disposition"])
+        self.assertEqual(self.client.post(url,{"revision":"1","file":scan()}).status_code,409)
+        other=Client()
+        other.force_login(self.other)
+        self.assertEqual(other.get(url).status_code,404)
+        self.assertEqual(other.get(self.review+"dossier/documents/RCCM/").status_code,403)
+        other.force_login(self.agent)
+        self.assertEqual(other.get(url).status_code,403)
+        force_mfa_login(other,self.admin)
+        self.assertEqual(other.get(self.review+"dossier/documents/RCCM/").status_code,200)
+        self.assertTrue(AdminAction.objects.filter(after="KYB_DOC_READ").exists())
+
+    def test_approval_requires_every_document_and_current_revision(self):
+        self.prepare_documents()
+        self.assertEqual(self.post("submit").status_code,200)
+        admin=Client()
+        force_mfa_login(admin,self.admin)
+        url=self.review+"dossier/approve/"
+        payload={"revision":1,"reviewed_documents":list(REQUIRED),"reason":"Pièces officielles vérifiées","confirm":True}
+        for invalid in ({**payload,"revision":0},{**payload,"reviewed_documents":[]},{**payload,"confirm":False}):
+            self.assertIn(admin.post(url,invalid,content_type="application/json").status_code,(400,409))
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.status,"PENDING")
+        self.assertEqual(admin.post(url,payload,content_type="application/json").status_code,200)
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.status,"VERIFIED")
+        self.assertEqual(self.company.registration_number,self.values["rccm"])
+        self.assertEqual(CompanyDossier.objects.get(company=self.company).status,"VERIFIED")
+        self.assertTrue(AdminAction.objects.filter(after="KYB_VERIFIED").exists())
+        self.assertTrue(Notification.objects.filter(recipient=self.owner,title="Dossier administratif validé").exists())
+        self.assertEqual(admin.post(url,payload,content_type="application/json").status_code,409)
+
+    def test_corrupted_document_blocks_approval(self):
+        self.prepare_documents()
+        self.assertEqual(self.post("submit").status_code,200)
+        CompanyDocument.objects.filter(kind="RCCM").update(encrypted_content=b"invalid")
+        admin=Client()
+        force_mfa_login(admin,self.admin)
+        payload={"revision":1,"reviewed_documents":list(REQUIRED),"reason":"Vérification du dossier","confirm":True}
+        self.assertEqual(admin.post(self.review+"dossier/approve/",payload,content_type="application/json").status_code,409)
         self.company.refresh_from_db()
         self.assertEqual(self.company.status,"PENDING")
