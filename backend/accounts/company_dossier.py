@@ -73,6 +73,7 @@ def validated_details(values, submitting):
         clean["business_email"] = clean["business_email"].lower()
     if clean["country"] and clean["country"].casefold() != "mali":
         raise ValueError("Cette version est réservée aux compagnies établies au Mali.")
+    clean["country"] = "Mali"
     return clean
 
 
