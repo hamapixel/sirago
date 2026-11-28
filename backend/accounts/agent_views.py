@@ -71,6 +71,8 @@ def agents(request):
             set_password(u,v)
             u.save()
             a=CompanyAgent.objects.create(user=u,company=c,role=role,review_status="PENDING",**details)
+            from .admin_operations import audit
+            audit(request,"AGENT",a,"NONE","PENDING","Création du compte agent")
             notify_admins("COMPANY_REVIEW","Nouvel agent déclaré","Une compagnie a déclaré un agent. Consultez sa fiche dans la supervision.")
             return JsonResponse(row(a),status=201)
     except ValidationError as exc:return error(" ".join(exc.messages))
@@ -91,6 +93,7 @@ def agent_update(request,pk):
             u=User.objects.select_for_update().get(pk=a.user_id)
             v=data(request)
             action=v.get("action")
+            previous=a.review_status
             if a.review_status=="SUSPENDED" and action!="disable":return error("Agent suspendu par SiraGo. Seul le Superadmin peut lever cette suspension.",403)
             if action=="disable":
                 u.is_active=False
@@ -102,7 +105,9 @@ def agent_update(request,pk):
                 if action=="reset_password" and not u.is_active:return error("Réactivez cet agent.",409)
                 set_password(u,v)
                 u.is_active=True
-                u.save(update_fields=["is_active","password"])
+                u.session_version+=1
+                u.save(update_fields=["is_active","password","session_version"])
+                PushSubscription.objects.filter(recipient=u).delete()
             elif action=="profile":
                 if set(v)!={"action","station_city","station_name","hired_on","identity_checked"}:
                     raise ValueError("Champs de la fiche invalides.")
@@ -126,6 +131,8 @@ def agent_update(request,pk):
                 u.session_version+=1
                 u.save(update_fields=["session_version"])
                 PushSubscription.objects.filter(recipient=u).delete()
+            from .admin_operations import audit
+            audit(request,"AGENT",a,previous,a.review_status,{"disable":"Désactivation par le responsable","enable":"Réactivation par le responsable","reset_password":"Réinitialisation du mot de passe","profile":"Modification de la fiche","role":"Modification du rôle"}[action])
             a.user=u
             return JsonResponse(row(a))
     except ValidationError as exc:return error(" ".join(exc.messages))
