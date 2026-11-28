@@ -53,6 +53,7 @@ def company_row(obj):
             "registration_number":obj.registration_number,"status":obj.status,
             "owner":obj.owner.get_full_name() or obj.owner.username,"created_at":obj.created_at.isoformat(),
             "owner_phone":obj.owner.phone,"owner_email":obj.owner.email,"dossier":serialize(obj),
+            "owner_mfa_enabled":AdminMFA.objects.filter(user_id=obj.owner_id,enabled=True).exists(),
             "agents":[agent_row(a) for a in obj.agents.select_related("user","identity_checked_by").order_by("id")]}
 
 def traveler_row(obj):
