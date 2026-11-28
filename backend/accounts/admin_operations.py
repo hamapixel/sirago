@@ -9,7 +9,7 @@ from django.views.decorators.http import require_http_methods, require_GET
 from fleet.availability import active_legs
 from fleet.listing import page_slice
 from .mfa import VERIFIED
-from .models import AdminAction, AdminMFA, Company, User, SupportRequest, PushSubscription
+from .models import AdminAction, AdminMFA, Company, User, SupportRequest, PushSubscription, AccountInvitation
 from .notifications import notify
 from .views import data, error, field
 
@@ -111,6 +111,8 @@ def traveler(request, pk):
             raise ValueError("Statut invalide.")
         if v["expected_active"]!=obj.is_active or v["active"]==obj.is_active:
             return error("La fiche a changé. Actualisez-la.",409)
+        if v["active"] and AccountInvitation.objects.filter(user=obj,consumed_at__isnull=True).exists():
+            return error("Le titulaire doit activer son invitation.",409)
         if not v["active"] and future_legs().filter(booking__traveler=obj).exists():
             return error("Ce voyageur a des réservations futures actives. Traitez-les avant la désactivation.",409)
         previous="ACTIVE" if obj.is_active else "INACTIVE"
