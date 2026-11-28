@@ -74,6 +74,11 @@ class CompanyAgent(models.Model):
     user = models.OneToOneField(User, on_delete=models.PROTECT, related_name="company_agent")
     company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="agents")
     role = models.CharField(max_length=16, choices=Role.choices)
+    station_city = models.CharField(max_length=100, blank=True, default="")
+    station_name = models.CharField(max_length=200, blank=True, default="")
+    hired_on = models.DateField(null=True, blank=True)
+    identity_checked_at = models.DateTimeField(null=True, blank=True)
+    identity_checked_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name="checked_agents")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
