@@ -40,7 +40,16 @@
 - Migration additive 0015. Avant production : définir une procédure de remise sécurisée du code, les conditions d'utilisation définitives et les modalités de vérification des contacts.
 
 ## Étapes restantes (non livrées)
-09E : MFA obligatoire des responsables, révocation des sessions et contrôles d'accès.
+## 09E — MFA des responsables (candidat de développement)
+
+- Réutilisation du TOTP existant (secret chiffré, code à six chiffres, protection anti-rejeu, huit codes de secours hachés et consommables une seule fois).
+- Superadmin et responsable compagnie : MFA obligatoire en production. En développement, activer `SIRAGO_COMPANY_MFA_REQUIRED=1` dans .env puis recréer le backend pour tester manuellement. Garder ce paramètre à 0 pour la suite de tests historiques ; les tests MFA dédiés l'activent eux-mêmes.
+- Aucun accès authentifié avant le second facteur, y compris à l'inscription directe. Les voyageurs et agents conservent leur connexion habituelle. Les propriétaires historiques devront activer le MFA.
+- Le Superadmin déjà authentifié par MFA émet un code privé de 15 minutes après contrôle du titulaire ; remise manuelle hors bande. Réinitialisation explicite et motivée : révocation des sessions et anciens codes, journalisation, nouvelle association TOTP.
+- L'activation MFA ne vaut pas validation KYB. Les responsables PENDING doivent toujours soumettre le dossier et les pièces.
+- Pas de migration additionnelle ; réutilisation des tables MFA existantes. Conserver la clé Django de façon sécurisée, utiliser Redis partagé, HTTPS, horloge synchronisée et vérifier la procédure de récupération avant production.
+
+## Étapes restantes
 09F : notifications administratives et journal d'audit étendus.
 09G : recette, tests d'isolation, de concurrence et de sécurité.
 09H : fusion après validation de l'ensemble.
