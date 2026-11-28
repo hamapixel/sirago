@@ -48,10 +48,12 @@ def future_legs():
 
 def company_row(obj):
     from .company_dossier import serialize
+    from .agent_views import row as agent_row
     return {"id":obj.pk,"name":obj.name,"city":obj.city,"address":obj.address,
             "registration_number":obj.registration_number,"status":obj.status,
             "owner":obj.owner.get_full_name() or obj.owner.username,"created_at":obj.created_at.isoformat(),
-            "owner_phone":obj.owner.phone,"owner_email":obj.owner.email,"dossier":serialize(obj)}
+            "owner_phone":obj.owner.phone,"owner_email":obj.owner.email,"dossier":serialize(obj),
+            "agents":[agent_row(a) for a in obj.agents.select_related("user","identity_checked_by").order_by("id")]}
 
 def traveler_row(obj):
     return {"id":obj.pk,"name":obj.get_full_name() or obj.username,
