@@ -42,7 +42,7 @@ def company_endpoint(fn):
                     if not company:return error("Compagnie indisponible.",403)
                     # Recheck under company lock after concurrent disable or role change.
                     agent = CompanyAgent.objects.filter(pk=agent.pk,user__is_active=True).first()
-                    if not agent:return error("Agent désactivé.",403)
+                    if not agent or not agent.access_allowed():return error("Agent non autorisé.",403)
                     allowed = fn.__module__ == 'fleet.boarding_views' and fn.__name__ in ('lookup','validate','history')
                     allowed = allowed or (request.method=='GET' and fn.__module__=='fleet.manifest_views' and fn.__name__ in ('manifest','manifest_pdf'))
                     allowed = allowed or (request.method=='GET' and fn.__module__=='fleet.views' and (fn.__name__=='departures' or (fn.__name__=='reservations' and agent.role==CompanyAgent.Role.CLERK)))
