@@ -122,3 +122,14 @@ class AgentReviewTests(TestCase):
         self.assertEqual(self.review("suspend",0,client=self.client).status_code,403)
         self.guest.force_login(self.admin)
         self.assertEqual(self.review("suspend",0,client=self.guest).status_code,401)
+
+    def test_suspended_incomplete_agent_can_only_be_reopened_by_admin(self):
+        self.assertEqual(self.review("suspend",0).status_code,200)
+        self.assertEqual(self.upload("ID_FRONT",1).status_code,403)
+        self.assertEqual(self.review("reopen",1,client=self.client).status_code,403)
+        self.assertEqual(self.review("reopen",1).status_code,200)
+        self.assertEqual(self.login().status_code,403)
+        self.assertEqual(self.upload("ID_FRONT",2).status_code,200)
+        self.assertEqual(self.upload("ID_BACK",3).status_code,200)
+        self.assertEqual(self.review("approve",4,["ID_FRONT","ID_BACK"]).status_code,200)
+        self.assertEqual(self.login().status_code,200)
