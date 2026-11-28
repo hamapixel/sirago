@@ -1,0 +1,82 @@
+from django.core.cache import cache
+from django.test import Client, TestCase, override_settings
+from .models import Company, CompanyDossier, CompanyAgent, User, Notification, AdminAction
+from .test_helpers import force_mfa_login
+from .company_dossier import FIELDS
+
+
+@override_settings(SIRAGO_ADMIN_MFA_REQUIRED=True)
+class CompanyDossierTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.owner=User.objects.create_user(username="kyb-owner",role=User.Role.COMPANY,first_name="Awa",last_name="Test")
+        self.company=Company.objects.create(owner=self.owner,name="Transport Demo",city="Bamako",address="Gare")
+        self.other=User.objects.create_user(username="kyb-other",role=User.Role.COMPANY)
+        self.other_company=Company.objects.create(owner=self.other,name="Autre compagnie",city="Kayes",address="Gare")
+        self.agent=User.objects.create_user(username="kyb-agent",role=User.Role.COMPANY)
+        CompanyAgent.objects.create(company=self.company,user=self.agent,role="CLERK")
+        self.admin=User.objects.create_superuser(username="kyb-admin")
+        self.client.force_login(self.owner)
+        self.base="/api/v1/auth/company/dossier/"
+        self.review=f"/api/v1/auth/supervision/companies/{self.company.pk}/"
+        self.values={key:"Exemple" for key in FIELDS}
+        self.values.update(country="Mali",business_phone="70000000",business_email="demo@example.com",trade_name="Transport Demo",rccm="RCCM-TEST-123",nif="NIF-TEST-123")
+
+    def post(self,action="save",revision=0,details=None):
+        return self.client.post(self.base,{"action":action,"revision":revision,"details":self.values if details is None else details},content_type="application/json")
+
+    def test_owner_submission_notifies_admin_and_locks_dossier(self):
+        draft=self.client.get(self.base)
+        self.assertEqual(draft.status_code,200)
+        self.assertIn("no-store",draft["Cache-Control"])
+        self.assertFalse(CompanyDossier.objects.exists())
+        self.assertEqual(self.post(details={"legal_name":"Essai"}).status_code,200)
+        self.assertEqual(self.post("submit",1,{"legal_name":"Essai"}).status_code,400)
+        self.assertEqual(self.post("submit",1).status_code,200)
+        self.assertEqual(self.post("save",2).status_code,409)
+        row=CompanyDossier.objects.get(company=self.company)
+        self.assertEqual((row.status,row.revision,row.details["business_phone"]),("SUBMITTED",2,"+22370000000"))
+        self.assertEqual(Notification.objects.filter(recipient=self.admin,kind="COMPANY_REVIEW").count(),1)
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.status,"PENDING")
+
+    def test_access_and_no_cross_company_disclosure(self):
+        self.assertEqual(Client().get(self.base).status_code,401)
+        self.assertEqual(self.post("submit").status_code,200)
+        other=Client()
+        other.force_login(self.other)
+        self.assertEqual(other.get(self.base).json()["details"]["trade_name"],"Autre compagnie")
+        self.assertEqual(other.get(self.review).status_code,403)
+        other.force_login(self.agent)
+        self.assertEqual(other.get(self.base).status_code,403)
+        other.force_login(self.admin)
+        self.assertEqual(other.get(self.review).status_code,401)
+        force_mfa_login(other,self.admin)
+        self.assertEqual(other.get(self.review).json()["dossier"]["details"]["nif"],"NIF-TEST-123")
+        self.assertEqual(other.get(self.base).status_code,403)
+        csrf=Client(enforce_csrf_checks=True)
+        csrf.force_login(self.owner)
+        self.assertEqual(csrf.post(self.base,{},content_type="application/json").status_code,403)
+
+    def test_correction_and_versioning(self):
+        self.assertEqual(self.post("submit").status_code,200)
+        admin=Client()
+        force_mfa_login(admin,self.admin)
+        payload={"revision":1,"reason":"Corriger l’adresse du siège","confirm":True}
+        self.assertEqual(admin.post(self.review+"dossier/correction/",payload,content_type="application/json").status_code,200)
+        self.assertEqual(admin.post(self.review+"dossier/correction/",payload,content_type="application/json").status_code,409)
+        self.assertEqual(AdminAction.objects.filter(target_type="COMPANY",after="KYB_CORRECTION").count(),1)
+        self.assertEqual(self.client.get(self.base).json()["status"],"CORRECTION")
+        self.assertEqual(self.post("submit",1).status_code,409)
+        self.assertEqual(self.post("submit",2).status_code,200)
+        approve={"status":"VERIFIED","expected_status":"PENDING","reason":"Validation manuelle","confirm":True}
+        self.assertEqual(admin.post(self.review,approve,content_type="application/json").status_code,409)
+
+    def test_invalid_fields_never_change_company_or_dossier(self):
+        self.assertEqual(self.post(details={**self.values,"status":"VERIFIED"}).status_code,400)
+        self.assertEqual(self.post(details={**self.values,"business_phone":"123"}).status_code,400)
+        self.assertEqual(self.post(details={**self.values,"country":"Autre"}).status_code,400)
+        self.assertFalse(CompanyDossier.objects.exists())
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.status,"PENDING")
