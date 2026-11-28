@@ -1,7 +1,8 @@
 from django.urls import path
 from . import admin_operations, mfa, push, branding, views, agent_views, notifications, support_views, supervision, commission_views, commission_ledger, settlement_views, financial_report
-from . import company_dossier, company_documents, invitations
+from . import company_dossier, company_documents, invitations, company_mfa
 urlpatterns = [
+    path('supervision/companies/<bounded_int:pk>/mfa/issue/', company_mfa.issue),
     path('supervision/invitations/create/', invitations.create),
     path('supervision/invitations/reissue/', invitations.reissue),
     path('invitation/activate/', invitations.activate),
