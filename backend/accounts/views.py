@@ -173,8 +173,8 @@ def sign_in(request):
     except ValueError as exc:
         return error(str(exc))
     agent=CompanyAgent.objects.select_related("company").filter(user=user).first()
-    if agent and agent.company.status!=Company.Status.VERIFIED:
-        return error("Accès de la compagnie indisponible.",403)
+    if agent and (agent.company.status!=Company.Status.VERIFIED or not agent.access_allowed()):
+        return error("Accès agent indisponible. Contactez votre responsable pour la vérification.",403)
     from .mfa import begin, required
     if required(user):
         return begin(request, user)
