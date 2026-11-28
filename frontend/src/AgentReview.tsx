@@ -2,6 +2,8 @@ import {useRef,useState} from 'react';
 import {authPost} from './auth-api';
 import type {Agent} from './CompanyAgents';
 import {Download,ShieldCheck} from 'lucide-react';
+import './company-dossier.css';
+import './agents.css';
 
 export const agentReviewLabels:Record<string,string>={LEGACY:'À régulariser',PENDING:'En attente de validation',VERIFIED:'Vérifié par SiraGo',SUSPENDED:'Suspendu par SiraGo'};
 const kinds=['ID_FRONT','ID_BACK'] as const;
