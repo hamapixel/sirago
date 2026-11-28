@@ -159,7 +159,7 @@ def history(request):
     qs=AdminAction.objects.select_related("actor").order_by("-id")
     kind=request.GET.get("kind","")
     if kind:
-        if kind not in ("COMPANY","TRAVELER","SUPPORT"):raise ValueError("Type invalide.")
+        if kind not in ("COMPANY","TRAVELER","SUPPORT","AGENT"):raise ValueError("Type invalide.")
         qs=qs.filter(target_type=kind)
     rows,meta=page_slice(request,qs)
     return JsonResponse({"items":[{"id":a.pk,"actor":a.actor.username,"target_type":a.target_type,
