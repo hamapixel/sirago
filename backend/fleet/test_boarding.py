@@ -75,3 +75,34 @@ class BoardingTests(BookingFixture,TestCase):
         self.assertFalse(set(x["id"] for x in first["items"]) & set(x["id"] for x in second["items"]))
         self.assertEqual(self.client.get("/api/v1/company/reservations/",{"q":"Moussa"}).json()["total"],1)
         self.assertEqual(self.client.get("/api/v1/company/reservations/",{"q":"introuvable"}).json()["total"],0)
+
+    def test_assigned_station_limits_all_agent_operations(self):
+        from accounts.models import CompanyAgent
+        from .models import BookingLeg,Route,Departure
+        from datetime import timedelta
+        route=Route.objects.create(company=self.company,origin=self.departure.route.origin,destination=self.departure.route.destination,boarding_point="Autre gare",arrival_point="Gare B",duration_minutes=420,price=8000)
+        other=Departure.objects.create(company=self.company,bus=self.departure.bus,route=route,starts_at=self.start+timedelta(days=2),ends_at=self.start+timedelta(days=2,hours=7),price=8000,capacity=2,status="PUBLISHED")
+        self.assertEqual(self.post("validate",passengers=[0]).status_code,200)
+        leg=BookingLeg.objects.get(departure=self.departure)
+        user=User.objects.create_user(username="station-agent",role=User.Role.COMPANY)
+        membership=CompanyAgent.objects.create(company=self.company,user=user,role="CLERK",station_city=route.origin,station_name=route.boarding_point)
+        self.client.force_login(user)
+        base="/api/v1/company/"
+        self.assertEqual([d["id"] for d in self.client.get(base+"departures/").json()["items"]],[other.pk])
+        self.assertEqual(self.client.get(base+"reservations/").json()["total"],0)
+        self.assertEqual(self.client.get(base+f"reservations/{leg.pk}/").status_code,404)
+        manifest=base+f"departures/{self.departure.pk}/manifest/"
+        self.assertEqual(self.client.get(manifest).status_code,404)
+        self.assertEqual(self.client.get(manifest+"pdf/").status_code,404)
+        self.assertEqual(self.post("lookup").status_code,404)
+        self.assertEqual(self.post("validate",passengers=[1]).status_code,404)
+        self.assertEqual(self.client.get(base+"boarding/history/").json()["total"],0)
+        membership.station_name=self.departure.route.boarding_point
+        membership.save(update_fields=["station_name"])
+        self.assertEqual(self.client.get(base+"reservations/").json()["total"],1)
+        self.assertEqual(self.client.get(base+f"reservations/{leg.pk}/").status_code,200)
+        self.assertEqual(self.client.get(manifest).status_code,200)
+        self.assertEqual(self.client.get(manifest+"pdf/").status_code,200)
+        self.assertEqual(self.post("lookup").status_code,200)
+        self.assertEqual(self.post("validate",passengers=[1]).status_code,200)
+        self.assertEqual(self.client.get(base+"boarding/history/").json()["total"],2)
