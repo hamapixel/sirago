@@ -47,9 +47,11 @@ def future_legs():
     return active_legs(now).filter(departure__starts_at__gt=now)
 
 def company_row(obj):
+    from .company_dossier import serialize
     return {"id":obj.pk,"name":obj.name,"city":obj.city,"address":obj.address,
             "registration_number":obj.registration_number,"status":obj.status,
-            "owner":obj.owner.get_full_name() or obj.owner.username,"created_at":obj.created_at.isoformat()}
+            "owner":obj.owner.get_full_name() or obj.owner.username,"created_at":obj.created_at.isoformat(),
+            "owner_phone":obj.owner.phone,"owner_email":obj.owner.email,"dossier":serialize(obj)}
 
 def traveler_row(obj):
     return {"id":obj.pk,"name":obj.get_full_name() or obj.username,
@@ -79,6 +81,10 @@ def company(request, pk):
         allowed={"PENDING":("VERIFIED","REJECTED"),"REJECTED":("PENDING",),
                  "VERIFIED":("SUSPENDED",),"SUSPENDED":("VERIFIED",)}
         if target not in allowed.get(obj.status,()):return error("Transition de statut interdite.",409)
+        if target=="VERIFIED" and obj.status=="PENDING":
+            from .models import CompanyDossier
+            if not CompanyDossier.objects.filter(company=obj,status=CompanyDossier.Status.VERIFIED).exists():
+                return error("Vérification documentaire obligatoire avant activation.",409)
         if target=="VERIFIED" and not obj.owner.is_active:return error("Le responsable est inactif.",409)
         if target=="SUSPENDED" and future_legs().filter(departure__company=obj).exists():
             return error("Des réservations futures sont actives. Traitez-les avant la suspension.",409)
