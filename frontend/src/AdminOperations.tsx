@@ -30,7 +30,14 @@ export default function AdminOperations({kind,id,onSaved}:{kind:AdminKind;id:num
  read<Detail>(kind+'/'+id+'/',c.signal).then(d=>{if(c.signal.aborted)return;setDetail(d);setTarget(kind==='support'?d.status||'OPEN':'');setReply(d.reply||'')}).catch(e=>{if(!c.signal.aborted)setError(e.message)});
  return()=>c.abort()},[open,kind,id]);
  useEffect(()=>{if(open&&!node.current?.open)node.current?.showModal();if(!open&&node.current?.open)node.current.close()},[open]);
- const valid=!!detail&&!!target&&reason.trim().length>=5&&(kind!=='support'||(target!==detail.status||reply.trim()!==(detail.reply||''))&&(target!=='RESOLVED'||!!reply.trim())&&(target!=='KYB_APPROVE'||(!!detail.dossier?.documents_complete&&!!detail.dossier.documents?.length&&detail.dossier.documents.every(d=>reviewed.includes(d.kind))));
+ const dossier=detail?.dossier;
+ const documents=dossier?.documents??[];
+ const allDocumentsReviewed=dossier?.documents_complete===true&&documents.length>0&&documents.every(d=>reviewed.includes(d.kind));
+ const supportChanged=kind!=='support'||target!==detail?.status||reply.trim()!==(detail?.reply||'');
+ const valid=!!detail&&!!target&&reason.trim().length>=5
+  &&supportChanged
+  &&(target!=='RESOLVED'||!!reply.trim())
+  &&(target!=='KYB_APPROVE'||allDocumentsReviewed);
  async function save(){if(!detail||!valid||!confirm||pending.current)return;pending.current=true;setBusy(true);setError('');
  const values=kind==='companies'?{status:target,expected_status:detail.status}:kind==='travelers'?{active:target==='ACTIVE',expected_active:detail.active}:{status:target,reply,expected_updated_at:detail.updated_at};
  try{if(kind==='companies'&&target==='KYB_APPROVE'&&detail.dossier){await authPost('supervision/companies/'+id+'/dossier/approve',{revision:detail.dossier.revision,reviewed_documents:reviewed,reason,confirm:true})}else if(kind==='companies'&&target==='KYB_CORRECT'&&detail.dossier){await authPost('supervision/companies/'+id+'/dossier/correction',{revision:detail.dossier.revision,reason,confirm:true})}else{await authPost('supervision/'+kind+'/'+id,{...values,reason,confirm:true})};setOpen(false);onSaved()}catch(e){setError(e instanceof Error?e.message:'Opération impossible.');setConfirm(false)}finally{pending.current=false;setBusy(false)}}
