@@ -56,6 +56,16 @@ class CompanyDossier(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
+class CompanyDocument(models.Model):
+    dossier = models.ForeignKey(CompanyDossier, on_delete=models.PROTECT, related_name="documents")
+    kind = models.CharField(max_length=24)
+    encrypted_content = models.BinaryField(editable=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["dossier", "kind"], name="kyb_unique_document")]
+
+
 class CompanyAgent(models.Model):
     class Role(models.TextChoices):
         CLERK = "CLERK", "Guichetier"
