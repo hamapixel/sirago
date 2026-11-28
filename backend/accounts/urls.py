@@ -1,8 +1,11 @@
 from django.urls import path
 from . import admin_operations, mfa, push, branding, views, agent_views, notifications, support_views, supervision, commission_views, commission_ledger, settlement_views, financial_report
-from . import company_dossier
+from . import company_dossier, company_documents
 urlpatterns = [
     path("company/dossier/", company_dossier.owner_dossier),
+    path("company/dossier/documents/<str:kind>/", company_documents.owner_document),
+    path("supervision/companies/<bounded_int:pk>/dossier/documents/<str:kind>/", company_documents.admin_document),
+    path("supervision/companies/<bounded_int:pk>/dossier/approve/", company_documents.approve),
     path("supervision/companies/<bounded_int:pk>/dossier/correction/", company_dossier.request_correction),
     path("csrf/", views.csrf),
     path("supervision/", supervision.overview),
