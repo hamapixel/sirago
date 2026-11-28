@@ -1,4 +1,4 @@
-"""Phase 09A: private, versioned KYB intake. Document verification follows in 09B."""
+"""Private, versioned KYB intake."""
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
@@ -37,6 +37,7 @@ FIELDS = {
 
 
 def serialize(company, dossier=None):
+    from .company_documents import metadata, REQUIRED, complete
     if dossier is None:
         dossier = CompanyDossier.objects.filter(company=company).first()
     defaults = {
@@ -54,6 +55,9 @@ def serialize(company, dossier=None):
         "correction_reason": dossier.correction_reason if dossier else "",
         "submitted_at": dossier.submitted_at.isoformat() if dossier and dossier.submitted_at else None,
         "company_status": company.status,
+        "documents": metadata(dossier),
+        "required_documents": list(REQUIRED),
+        "documents_complete": complete(dossier),
     }
 
 
@@ -107,6 +111,10 @@ def owner_dossier(request):
             clean = validated_details(values["details"], submitting)
         except (ValueError, ValidationError) as exc:
             return error(str(exc))
+        if submitting:
+            from .company_documents import complete
+            if not complete(dossier):
+                return error("Déposez tous les justificatifs obligatoires avant la soumission.", 409)
         if dossier is None:
             dossier = CompanyDossier(company=company)
         dossier.details = clean
