@@ -8,6 +8,7 @@ INSTALLED_APPS = ["config.admin_apps.SiraGoAdminConfig", "django.contrib.auth", 
 AUTH_USER_MODEL = "accounts.User"
 MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "django.contrib.sessions.middleware.SessionMiddleware", "django.middleware.common.CommonMiddleware", "django.middleware.csrf.CsrfViewMiddleware", "django.contrib.auth.middleware.AuthenticationMiddleware", "django.contrib.messages.middleware.MessageMiddleware", "django.middleware.clickjacking.XFrameOptionsMiddleware"]
 SIRAGO_ADMIN_MFA_REQUIRED = os.environ.get("SIRAGO_ADMIN_MFA_REQUIRED") == "1"
+SIRAGO_COMPANY_MFA_REQUIRED = os.environ.get("SIRAGO_COMPANY_MFA_REQUIRED") == "1"
 MIDDLEWARE.insert(MIDDLEWARE.index("django.contrib.auth.middleware.AuthenticationMiddleware")+1, "accounts.mfa.AdminMFAMiddleware")
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
