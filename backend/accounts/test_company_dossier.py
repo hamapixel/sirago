@@ -165,3 +165,24 @@ class CompanyDossierTests(TestCase):
         self.assertEqual(admin.post(self.review+"dossier/approve/",payload,content_type="application/json").status_code,409)
         self.company.refresh_from_db()
         self.assertEqual(self.company.status,"PENDING")
+
+    def test_verified_dossier_reopens_without_publishing_unapproved_identity(self):
+        self.prepare_documents()
+        self.assertEqual(self.post("submit").status_code,200)
+        admin=Client()
+        force_mfa_login(admin,self.admin)
+        approve=self.review+"dossier/approve/"
+        correction=self.review+"dossier/correction/"
+        payload={"revision":1,"reviewed_documents":list(REQUIRED),"reason":"Pièces contrôlées","confirm":True}
+        self.assertEqual(admin.post(approve,payload,content_type="application/json").status_code,200)
+        self.company.refresh_from_db()
+        original=self.company.name
+        self.assertEqual(self.post("save",2).status_code,409)
+        self.assertEqual(admin.post(correction,{"revision":2,"reason":"Modifier identité officielle","confirm":True},content_type="application/json").status_code,200)
+        self.assertEqual(self.post("submit",3,{**self.values,"trade_name":"Nouveau nom"}).status_code,200)
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.name,original)
+        self.assertEqual(admin.post(approve,{**payload,"revision":4},content_type="application/json").status_code,200)
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.name,"Nouveau nom")
+        self.assertTrue(AdminAction.objects.filter(before="KYB_VERIFIED",after="KYB_CORRECTION").exists())
