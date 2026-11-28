@@ -126,6 +126,9 @@ def register(request, role):
         return error(str(exc))
     except IntegrityError:
         return error("Ce téléphone ou cet email est déjà associé à un compte.", 409)
+    from .mfa import begin, required
+    if required(user):
+        return begin(request, user)
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     return JsonResponse(profile(user), status=201)
 
@@ -172,9 +175,8 @@ def sign_in(request):
     agent=CompanyAgent.objects.select_related("company").filter(user=user).first()
     if agent and agent.company.status!=Company.Status.VERIFIED:
         return error("Accès de la compagnie indisponible.",403)
-    from django.conf import settings
-    if user.is_superuser and settings.SIRAGO_ADMIN_MFA_REQUIRED:
-        from .mfa import begin
+    from .mfa import begin, required
+    if required(user):
         return begin(request, user)
     request.session.pop("admin_mfa_pending", None)
     login(request, user)
