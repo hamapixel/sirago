@@ -250,7 +250,7 @@ class AdminMFAMiddleware:
                 return JsonResponse({"detail": "Introuvable."}, status=404)
         if request.user.is_authenticated and not request.user.is_superuser and request.user.role == User.Role.COMPANY:
             agent = CompanyAgent.objects.select_related("company").filter(user=request.user).first()
-            if agent and (not agent.access_allowed() or agent.company.status != Company.Status.VERIFIED):
+            if agent and (not agent.access_allowed() or (agent.review_status != "LEGACY" and agent.company.status != Company.Status.VERIFIED)):
                 logout(request)
                 response = error("Accès agent indisponible.", 401)
                 response["Cache-Control"] = "no-store"
