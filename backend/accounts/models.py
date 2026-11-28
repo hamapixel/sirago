@@ -83,6 +83,12 @@ class CompanyAgent(models.Model):
     identity_checked_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name="checked_agents")
     created_at = models.DateTimeField(auto_now_add=True)
 
+    def access_allowed(self):
+        from django.conf import settings
+        if self.review_status == "LEGACY":
+            return not settings.SIRAGO_AGENT_REVIEW_REQUIRED
+        return self.review_status == "VERIFIED" and bool(self.station_city and self.station_name and self.hired_on and self.identity_checked_at)
+
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(role__in=["CLERK","CONTROLLER"]),name="accounts_agent_role")]
 
