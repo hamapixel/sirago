@@ -112,7 +112,7 @@ def admin_document(request, company_pk, pk, kind):
 def review(request, company_pk, pk):
     values, reason = change(request, {"action", "revision", "reviewed_documents"})
     action = values["action"]
-    if action not in ("approve", "suspend") or type(values["revision"]) is not int:
+    if action not in ("approve", "suspend", "reopen") or type(values["revision"]) is not int:
         return error("Action invalide.")
     with transaction.atomic():
         company = Company.objects.select_for_update().filter(pk=company_pk).first()
@@ -143,6 +143,10 @@ def review(request, company_pk, pk):
             except (InvalidToken, ValueError, UnicodeError):
                 return error("Justificatif indisponible.", 409)
             agent.review_status = "VERIFIED"
+        elif action == "reopen":
+            if previous != "SUSPENDED" or values["reviewed_documents"] != []:
+                return error("Réouverture indisponible.", 409)
+            agent.review_status = "PENDING"
         else:
             if previous == "SUSPENDED" or values["reviewed_documents"] != []:
                 return error("Suspension indisponible.", 409)
