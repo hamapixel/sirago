@@ -25,7 +25,10 @@ MAX_BYTES = 2 * 1024 * 1024
 def cipher():
     key = os.environ.get("SIRAGO_KYB_KEY")
     if key:
-        return Fernet(key.encode("ascii"))
+        try:
+            return Fernet(key.encode("ascii"))
+        except (ValueError, UnicodeError) as exc:
+            raise ValueError("Clé documentaire invalide. Contactez l’assistance.") from exc
     if os.environ.get("SIRAGO_ENV") == "production":
         raise ValueError("Stockage documentaire non configuré.")
     derived = salted_hmac("sirago.kyb.documents.v1", "fernet", secret=settings.SECRET_KEY,
