@@ -195,3 +195,12 @@ class AdminAction(models.Model):
     after = models.CharField(max_length=32)
     reason = models.CharField(max_length=300)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+
+class AccountInvitation(models.Model):
+    user = models.OneToOneField(User, on_delete=models.PROTECT, related_name="account_invitation")
+    token_digest = models.CharField(max_length=64, unique=True, editable=False)
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    issued_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="issued_invitations")
+    created_at = models.DateTimeField(auto_now_add=True)
