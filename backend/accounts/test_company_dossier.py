@@ -186,3 +186,20 @@ class CompanyDossierTests(TestCase):
         self.company.refresh_from_db()
         self.assertEqual(self.company.name,"Nouveau nom")
         self.assertTrue(AdminAction.objects.filter(before="KYB_VERIFIED",after="KYB_CORRECTION").exists())
+
+    def test_identity_readiness_rejects_unregularized_company(self):
+        from io import StringIO
+        from unittest.mock import patch
+        from cryptography.fernet import Fernet
+        from django.core.management import call_command, CommandError
+        from django.test import override_settings
+        self.company.status="VERIFIED"
+        self.company.save(update_fields=["status"])
+        output=StringIO()
+        with patch.dict("os.environ",{"SIRAGO_ENV":"production","SIRAGO_KYB_KEY":Fernet.generate_key().decode("ascii")}):
+            with override_settings(DEBUG=False,SIRAGO_ADMIN_MFA_REQUIRED=True,SIRAGO_COMPANY_MFA_REQUIRED=True,SIRAGO_AGENT_REVIEW_REQUIRED=True):
+                with self.assertRaises(CommandError):
+                    call_command("check_identity_readiness",stdout=StringIO(),stderr=output)
+        self.assertIn("Compagnies actives avec dossier non régularisé : 1",output.getvalue())
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.status,"VERIFIED")
