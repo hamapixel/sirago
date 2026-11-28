@@ -5,3 +5,10 @@
 .kyb-section input{width:100%;min-width:0;min-height:46px;border:1px solid #dce6e3;border-radius:10px;background:#f7f8fa;padding:10px;font-size:16px;color:#103b38;box-sizing:border-box}
 .kyb-actions button{min-height:44px;display:flex;align-items:center;justify-content:center;gap:8px;white-space:normal}.kyb-confirm{display:flex;align-items:center;gap:8px}
 .kyb-summary section{display:grid;gap:8px;border-top:1px solid #dce6e3;padding-top:10px}.kyb-summary dl{margin:0;display:grid;gap:7px}.kyb-summary dl>div{display:grid;gap:2px;min-width:0}.kyb-summary dt{font-size:.78rem;color:#506866}.kyb-summary dd{margin:0;font-size:.9rem;overflow-wrap:anywhere}.kyb-summary strong{color:#14664f}
+
+.kyb-documents{display:grid;gap:8px;min-width:0}.kyb-documents h3{display:flex;align-items:center;gap:8px}
+.kyb-document{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border:1px solid #dce6e3;border-radius:10px;padding:10px}
+.kyb-document>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}.kyb-document small{color:#506866}
+.kyb-document a{display:inline-flex;align-items:center;gap:6px;min-height:40px;font-size:.8rem}
+.kyb-upload{display:grid;gap:6px;border-top:1px solid #dce6e3;padding-top:9px}.kyb-upload span{display:flex;align-items:center;gap:6px}.kyb-upload input[type=file]{font-size:.8rem;max-width:100%;overflow:hidden}
+.kyb-review-check{display:flex!important;align-items:center;gap:8px}.kyb-review-check input{width:18px;height:18px;flex:none;accent-color:#16836c}
