@@ -82,9 +82,7 @@ def company(request, pk):
                  "VERIFIED":("SUSPENDED",),"SUSPENDED":("VERIFIED",)}
         if target not in allowed.get(obj.status,()):return error("Transition de statut interdite.",409)
         if target=="VERIFIED" and obj.status=="PENDING":
-            from .models import CompanyDossier
-            if not CompanyDossier.objects.filter(company=obj,status=CompanyDossier.Status.VERIFIED).exists():
-                return error("Vérification documentaire obligatoire avant activation.",409)
+            return error("Utilisez la validation du dossier documentaire pour activer cette compagnie.",409)
         if target=="VERIFIED" and not obj.owner.is_active:return error("Le responsable est inactif.",409)
         if target=="SUSPENDED" and future_legs().filter(departure__company=obj).exists():
             return error("Des réservations futures sont actives. Traitez-les avant la suspension.",409)
