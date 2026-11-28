@@ -56,8 +56,14 @@
 - Les anciens agents LEGACY sont bloqués en production. Pour la recette stricte locale, activer `SIRAGO_AGENT_REVIEW_REQUIRED=1` dans .env puis recréer le backend. Le mode local historique reste disponible pour les anciens tests ; les nouveaux agents PENDING sont bloqués même en mode local. Les tests dédiés activent eux-mêmes le contrôle strict.
 - Migration additive 0016. Régulariser les anciennes compagnies déjà validées avant lancement ; leur statut historique n'est pas automatiquement modifié. Le contrôle documentaire reste humain, sans interrogation d'un registre officiel. La rétention, la gestion des clés et la vérification juridique des justificatifs restent des prérequis de production.
 
-## Étapes restantes
-09G : recette, tests d'isolation, de concurrence et de sécurité.
+## 09G — Durcissement et recette (candidat)
+
+- Un dossier KYB VERIFIED peut être rouvert pour correction uniquement par le Superadmin MFA, avec motif et révision. L'identité publique précédemment approuvée reste en place jusqu'à la nouvelle approbation ; si un risque exige l'arrêt de l'activité, utiliser la suspension administrative selon les règles de réservation existantes.
+- Tests de configuration : impossibilité de désactiver les trois contrôles d'accès en production et refus du stockage documentaire sans clé valide.
+- Commande en lecture seule `python manage.py check_identity_readiness` : vérifie le profil de production, les trois protections, la clé documentaire dédiée, la régularisation des compagnies actives et de leurs agents actifs, le MFA des responsables et le déchiffrement de chaque justificatif. Code de sortie non nul en cas de problème. Aucun secret ni identifiant de personne affiché. À lancer sur le serveur de préproduction avec les variables réelles, avant ouverture commerciale.
+- La commande n'est pas un audit externe ni une preuve de conformité. La recette manuelle des écrans, TLS, sauvegarde et restauration chiffrées, conservation des documents, antivirus, clés, OTP, conditions légales, paiements réels et tests de charge restent des conditions de lancement.
+
+## Étape restante
 09H : fusion après validation de l'ensemble.
 
 Ne pas déployer cette branche en production tant que la phase 09 n'est pas achevée. Utiliser uniquement des données fictives pour la recette.
