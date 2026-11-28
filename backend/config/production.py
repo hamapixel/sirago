@@ -66,6 +66,7 @@ def production_settings(env):
     return {
         "SIRAGO_ADMIN_MFA_REQUIRED":True,
         "SIRAGO_COMPANY_MFA_REQUIRED":True,
+        "SIRAGO_AGENT_REVIEW_REQUIRED":True,
         "SIRAGO_DB_CONN_MAX_AGE":conn_age,
         "DEBUG":False,"ALLOWED_HOSTS":hosts+list(LOCAL_HOSTS),
         "CSRF_TRUSTED_ORIGINS":origins,
