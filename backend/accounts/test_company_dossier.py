@@ -116,9 +116,13 @@ class CompanyDossierTests(TestCase):
         self.assertIn("no-store",response["Cache-Control"])
         self.assertIn("attachment",response["Content-Disposition"])
         self.assertEqual(self.client.post(url,{"revision":"1","file":scan()}).status_code,409)
+        csrf=Client(enforce_csrf_checks=True)
+        csrf.force_login(self.owner)
+        self.assertEqual(csrf.post(url,{"revision":"2","file":scan()}).status_code,403)
         other=Client()
         other.force_login(self.other)
         self.assertEqual(other.get(url).status_code,404)
+        self.assertEqual(other.post(url,{"revision":"2","file":scan()}).status_code,409)
         self.assertEqual(other.get(self.review+"dossier/documents/RCCM/").status_code,403)
         other.force_login(self.agent)
         self.assertEqual(other.get(url).status_code,403)
@@ -133,6 +137,10 @@ class CompanyDossierTests(TestCase):
         force_mfa_login(admin,self.admin)
         url=self.review+"dossier/approve/"
         payload={"revision":1,"reviewed_documents":list(REQUIRED),"reason":"Pièces officielles vérifiées","confirm":True}
+        self.assertEqual(self.client.post(self.base+"documents/RCCM/",{"revision":"1","file":SimpleUploadedFile("scan.png",b"fake")}).status_code,409)
+        unauthorized=Client()
+        unauthorized.force_login(self.other)
+        self.assertEqual(unauthorized.post(url,payload,content_type="application/json").status_code,403)
         for invalid in ({**payload,"revision":0},{**payload,"reviewed_documents":[]},{**payload,"confirm":False}):
             self.assertIn(admin.post(url,invalid,content_type="application/json").status_code,(400,409))
         self.company.refresh_from_db()
@@ -149,7 +157,8 @@ class CompanyDossierTests(TestCase):
     def test_corrupted_document_blocks_approval(self):
         self.prepare_documents()
         self.assertEqual(self.post("submit").status_code,200)
-        CompanyDocument.objects.filter(kind="RCCM").update(encrypted_content=b"invalid")
+        nif=CompanyDocument.objects.get(kind="NIF")
+        CompanyDocument.objects.filter(kind="RCCM").update(encrypted_content=nif.encrypted_content)
         admin=Client()
         force_mfa_login(admin,self.admin)
         payload={"revision":1,"reviewed_documents":list(REQUIRED),"reason":"Vérification du dossier","confirm":True}
