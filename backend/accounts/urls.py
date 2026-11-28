@@ -1,7 +1,10 @@
 from django.urls import path
 from . import admin_operations, mfa, push, branding, views, agent_views, notifications, support_views, supervision, commission_views, commission_ledger, settlement_views, financial_report
-from . import company_dossier, company_documents
+from . import company_dossier, company_documents, invitations
 urlpatterns = [
+    path('supervision/invitations/create/', invitations.create),
+    path('supervision/invitations/reissue/', invitations.reissue),
+    path('invitation/activate/', invitations.activate),
     path("company/dossier/", company_dossier.owner_dossier),
     path("company/dossier/documents/<str:kind>/", company_documents.owner_document),
     path("supervision/companies/<bounded_int:pk>/dossier/documents/<str:kind>/", company_documents.admin_document),
