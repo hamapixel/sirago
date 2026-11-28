@@ -27,7 +27,7 @@
 - Pour les nouveaux agents, gare obligatoire sélectionnée parmi les points de départ des trajets actifs de leur propre compagnie. Les agents historiques doivent compléter leur fiche. Jusqu'à régularisation, les agents historiques sans affectation conservent leur périmètre compagnie : il faudra supprimer cette exception avant production.
 - Filtrage serveur des départs, réservations et détails, manifestes JSON/PDF, recherche/validation QR et historique de contrôle selon ville et gare de départ. Les rôles et l'isolation des compagnies restent en vigueur.
 - Les gares sont actuellement identifiées par le couple exact ville / point de départ des trajets existants, pas encore par un référentiel de gares à identifiant stable ; harmoniser les libellés avant production.
-- Superadmin MFA : consultation des fiches agents depuis la fiche compagnie, notification générique lors de la création. Les documents d'identité des agents, l'approbation indépendante et le blocage administratif des agents restent à intégrer.
+- Superadmin MFA : consultation des fiches agents depuis la fiche compagnie, notification générique lors de la création. Ces contrôles sont complétés par 09F.
 - Migration 0014 additive ; aucune suppression de compte existant.
 
 ## 09D — Création assistée et activation (candidat de développement)
@@ -39,7 +39,6 @@
 - Contrôles serveur : CSRF, MFA, limitation de débit, unicité des coordonnées, validation du dossier et du mot de passe, journal administratif sans secret. Réactivation manuelle du voyageur bloquée tant que l'invitation n'est pas consommée.
 - Migration additive 0015. Avant production : définir une procédure de remise sécurisée du code, les conditions d'utilisation définitives et les modalités de vérification des contacts.
 
-## Étapes restantes (non livrées)
 ## 09E — MFA des responsables (candidat de développement)
 
 - Réutilisation du TOTP existant (secret chiffré, code à six chiffres, protection anti-rejeu, huit codes de secours hachés et consommables une seule fois).
@@ -49,8 +48,15 @@
 - L'activation MFA ne vaut pas validation KYB. Les responsables PENDING doivent toujours soumettre le dossier et les pièces.
 - Pas de migration additionnelle ; réutilisation des tables MFA existantes. Conserver la clé Django de façon sécurisée, utiliser Redis partagé, HTTPS, horloge synchronisée et vérifier la procédure de récupération avant production.
 
+## 09F — Contrôle administratif des agents (candidat de développement)
+
+- Nouveaux agents en attente dès la création ; aucun accès avant validation indépendante. Le responsable dépose le recto et le verso de la pièce d'identité dans sa fiche. Scans JPEG/PNG limités à 2 Mio, normalisés et chiffrés avec le même service KYB, mais avec un contexte cryptographique distinct par agent et type de document.
+- Le Superadmin MFA consulte les pièces privées, atteste leur examen et motive sa décision. Contrôle de la gare active et de la fiche complète, révision obligatoire, journalisation des dépôts, consultations, validations, suspensions et changements de compte. Aucun secret dans le journal.
+- Une suspension administrative ne peut pas être levée par le responsable, même par changement de rôle, de fiche ou de mot de passe. Le Superadmin peut rouvrir un dossier pour corrections (accès toujours bloqué), ou le valider après examen. Les changements de rôle, de fiche ou de justificatif imposent un réexamen ; sessions révoquées et abonnements push supprimés.
+- Les anciens agents LEGACY sont bloqués en production. Pour la recette stricte locale, activer `SIRAGO_AGENT_REVIEW_REQUIRED=1` dans .env puis recréer le backend. Le mode local historique reste disponible pour les anciens tests ; les nouveaux agents PENDING sont bloqués même en mode local. Les tests dédiés activent eux-mêmes le contrôle strict.
+- Migration additive 0016. Régulariser les anciennes compagnies déjà validées avant lancement ; leur statut historique n'est pas automatiquement modifié. Le contrôle documentaire reste humain, sans interrogation d'un registre officiel. La rétention, la gestion des clés et la vérification juridique des justificatifs restent des prérequis de production.
+
 ## Étapes restantes
-09F : notifications administratives et journal d'audit étendus.
 09G : recette, tests d'isolation, de concurrence et de sécurité.
 09H : fusion après validation de l'ensemble.
 
