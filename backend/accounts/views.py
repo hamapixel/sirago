@@ -76,6 +76,8 @@ def profile(user):
             if company.banner:
                 result["company"]["banner"] = company.banner
             result["company_role"] = agent.role if agent else "OWNER"
+            if agent:
+                result["agent"] = {"matricule": f"SRG-AG-{agent.pk:08d}", "station_city": agent.station_city, "station_name": agent.station_name}
     return result
 
 @never_cache
