@@ -1,4 +1,4 @@
-"""Password-first, server-side TOTP challenge for superusers only."""
+"""Password-first TOTP for superusers and company owners."""
 import base64
 import hashlib
 import hmac
@@ -20,7 +20,7 @@ from django.utils.crypto import salted_hmac
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST
-from .models import AdminMFA, AdminMFAEvent, User
+from .models import AdminMFA, AdminMFAEvent, Company, CompanyAgent, User
 from .views import data, error, profile
 
 PENDING = "admin_mfa_pending"
@@ -43,6 +43,18 @@ def event(user, kind):
     AdminMFAEvent.objects.create(user=user, kind=kind)
 
 
+def owner_account(user):
+    return (user.role == User.Role.COMPANY and not user.is_superuser and not user.is_staff
+            and Company.objects.filter(owner=user).exists()
+            and not CompanyAgent.objects.filter(user=user).exists())
+
+
+def required(user):
+    if user.is_superuser:
+        return settings.SIRAGO_ADMIN_MFA_REQUIRED
+    return settings.SIRAGO_COMPANY_MFA_REQUIRED and owner_account(user)
+
+
 def begin(request, user):
     # No authenticated session exists before the second factor.
     logout(request)
@@ -54,18 +66,21 @@ def begin(request, user):
     }
     rotate_token(request)
     event(user, "PASSWORD_ACCEPTED")
-    return JsonResponse({"mfa_required": True, "stage": "verify" if state and state.enabled else "enroll"})
+    result = {"mfa_required": True, "stage": "verify" if state and state.enabled else "enroll"}
+    if not user.is_superuser:
+        result["role"] = "COMPANY"
+    return JsonResponse(result)
 
 
 def pending(request):
     p = request.session.get(PENDING)
-    if not settings.SIRAGO_ADMIN_MFA_REQUIRED or request.user.is_authenticated or not isinstance(p, dict):
+    if request.user.is_authenticated or not isinstance(p, dict):
         return None, None
     if p.get("expires", 0) <= time.time():
         request.session.pop(PENDING, None)
         return None, None
-    user = User.objects.filter(pk=p.get("uid"), is_active=True, is_superuser=True).first()
-    if not user or not hmac.compare_digest(p.get("password_hash", ""), user.get_session_auth_hash()):
+    user = User.objects.filter(pk=p.get("uid"), is_active=True).first()
+    if not user or not required(user) or not hmac.compare_digest(p.get("password_hash", ""), user.get_session_auth_hash()):
         request.session.pop(PENDING, None)
         return None, None
     return p, user
@@ -84,8 +99,8 @@ def throttled(user):
 
 
 def locked_user(user, p):
-    current = User.objects.select_for_update().filter(pk=user.pk, is_active=True, is_superuser=True).first()
-    if current and hmac.compare_digest(p["password_hash"], current.get_session_auth_hash()):
+    current = User.objects.select_for_update().filter(pk=user.pk, is_active=True).first()
+    if current and required(current) and hmac.compare_digest(p["password_hash"], current.get_session_auth_hash()):
         return current
     return None
 
@@ -151,7 +166,7 @@ def enroll(request):
         p.update({"secret": cipher().encrypt(secret.encode("ascii")).decode("ascii"),
                   "version": str(state.version), "enrollment_hash": state.enrollment_hash})
         request.session[PENDING] = p
-        uri = pyotp.TOTP(secret).provisioning_uri(name=user.username, issuer_name="SiraGo")
+        uri = pyotp.TOTP(secret).provisioning_uri(name=user.username if user.is_superuser else user.phone or user.username, issuer_name="SiraGo")
         out = BytesIO()
         qrcode.make(uri).save(out, format="PNG")
         event(user, "ENROLLMENT_STARTED")
@@ -233,13 +248,20 @@ class AdminMFAMiddleware:
             # Native admin's password-only form must not be an alternate login path.
             if request.path_info == "/admin" or request.path_info.startswith("/admin/"):
                 return JsonResponse({"detail": "Introuvable."}, status=404)
-            if request.user.is_authenticated and request.user.is_superuser:
-                version = request.session.get(VERIFIED)
-                valid = bool(version) and AdminMFA.objects.filter(
-                    user=request.user, enabled=True, version=version).exists()
-                if not valid:
-                    logout(request)
-                    response = error("Double authentification requise. Reconnectez-vous.", 401)
-                    response["Cache-Control"] = "no-store"
-                    return response
+        if request.user.is_authenticated and not request.user.is_superuser and request.user.role == User.Role.COMPANY:
+            agent = CompanyAgent.objects.select_related("company").filter(user=request.user).first()
+            if agent and (not agent.access_allowed() or (agent.review_status != "LEGACY" and agent.company.status != Company.Status.VERIFIED)):
+                logout(request)
+                response = error("Accès agent indisponible.", 401)
+                response["Cache-Control"] = "no-store"
+                return response
+        if request.user.is_authenticated and required(request.user):
+            version = request.session.get(VERIFIED)
+            valid = bool(version) and AdminMFA.objects.filter(
+                user=request.user, enabled=True, version=version).exists()
+            if not valid:
+                logout(request)
+                response = error("Double authentification requise. Reconnectez-vous.", 401)
+                response["Cache-Control"] = "no-store"
+                return response
         return self.get_response(request)

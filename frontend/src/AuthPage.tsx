@@ -42,6 +42,6 @@ export default function AuthPage({register,selection=null}:{register:boolean;sel
  {error&&<p className="auth-error" role="alert">{error}</p>}
  <button className="primary" type="submit" disabled={busy||(register&&(step===1?!validIdentity:step===2?!validSecurity:!validIdentity||!validSecurity))||(!register&&(!identifier.trim()||!values.password))}>{tr(busy?'Veuillez patienter…':!register?'Se connecter':step===3?'Créer mon compte':'Continuer')}<ArrowRight size={18}/></button>
  </form>}
- <p className="auth-switch">{tr(register?'Vous avez déjà un compte ?':'Pas encore de compte ?')} <a href={selection?authUrl(!register,selection):register?'/login/':'/register/'}>{tr(register?'Se connecter':'Créer mon compte')}</a></p><a className="auth-back" href="/">{tr('Retour à l’accueil')}</a>
+ <p className="auth-switch">{tr(register?'Vous avez déjà un compte ?':'Pas encore de compte ?')} <a href={selection?authUrl(!register,selection):register?'/login/':'/register/'}>{tr(register?'Se connecter':'Créer mon compte')}</a></p>{!register&&<a className="auth-back" href="/login/?activate=1">Activer mon invitation</a>}<a className="auth-back" href="/">{tr('Retour à l’accueil')}</a>
  </div></section>
 }

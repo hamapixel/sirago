@@ -9,7 +9,7 @@ from django.views.decorators.http import require_http_methods, require_GET
 from fleet.availability import active_legs
 from fleet.listing import page_slice
 from .mfa import VERIFIED
-from .models import AdminAction, AdminMFA, Company, User, SupportRequest, PushSubscription
+from .models import AdminAction, AdminMFA, Company, User, SupportRequest, PushSubscription, AccountInvitation
 from .notifications import notify
 from .views import data, error, field
 
@@ -47,9 +47,14 @@ def future_legs():
     return active_legs(now).filter(departure__starts_at__gt=now)
 
 def company_row(obj):
+    from .company_dossier import serialize
+    from .agent_views import row as agent_row
     return {"id":obj.pk,"name":obj.name,"city":obj.city,"address":obj.address,
             "registration_number":obj.registration_number,"status":obj.status,
-            "owner":obj.owner.get_full_name() or obj.owner.username,"created_at":obj.created_at.isoformat()}
+            "owner":obj.owner.get_full_name() or obj.owner.username,"created_at":obj.created_at.isoformat(),
+            "owner_phone":obj.owner.phone,"owner_email":obj.owner.email,"dossier":serialize(obj),
+            "owner_mfa_enabled":AdminMFA.objects.filter(user_id=obj.owner_id,enabled=True).exists(),
+            "agents":[agent_row(a) for a in obj.agents.select_related("user","identity_checked_by").order_by("id")]}
 
 def traveler_row(obj):
     return {"id":obj.pk,"name":obj.get_full_name() or obj.username,
@@ -79,6 +84,8 @@ def company(request, pk):
         allowed={"PENDING":("VERIFIED","REJECTED"),"REJECTED":("PENDING",),
                  "VERIFIED":("SUSPENDED",),"SUSPENDED":("VERIFIED",)}
         if target not in allowed.get(obj.status,()):return error("Transition de statut interdite.",409)
+        if target=="VERIFIED" and obj.status=="PENDING":
+            return error("Utilisez la validation du dossier documentaire pour activer cette compagnie.",409)
         if target=="VERIFIED" and not obj.owner.is_active:return error("Le responsable est inactif.",409)
         if target=="SUSPENDED" and future_legs().filter(departure__company=obj).exists():
             return error("Des réservations futures sont actives. Traitez-les avant la suspension.",409)
@@ -105,6 +112,8 @@ def traveler(request, pk):
             raise ValueError("Statut invalide.")
         if v["expected_active"]!=obj.is_active or v["active"]==obj.is_active:
             return error("La fiche a changé. Actualisez-la.",409)
+        if v["active"] and AccountInvitation.objects.filter(user=obj,consumed_at__isnull=True).exists():
+            return error("Le titulaire doit activer son invitation.",409)
         if not v["active"] and future_legs().filter(booking__traveler=obj).exists():
             return error("Ce voyageur a des réservations futures actives. Traitez-les avant la désactivation.",409)
         previous="ACTIVE" if obj.is_active else "INACTIVE"
@@ -150,7 +159,7 @@ def history(request):
     qs=AdminAction.objects.select_related("actor").order_by("-id")
     kind=request.GET.get("kind","")
     if kind:
-        if kind not in ("COMPANY","TRAVELER","SUPPORT"):raise ValueError("Type invalide.")
+        if kind not in ("COMPANY","TRAVELER","SUPPORT","AGENT"):raise ValueError("Type invalide.")
         qs=qs.filter(target_type=kind)
     rows,meta=page_slice(request,qs)
     return JsonResponse({"items":[{"id":a.pk,"actor":a.actor.username,"target_type":a.target_type,

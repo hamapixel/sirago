@@ -1,6 +1,19 @@
 from django.urls import path
 from . import admin_operations, mfa, push, branding, views, agent_views, notifications, support_views, supervision, commission_views, commission_ledger, settlement_views, financial_report
+from . import company_dossier, company_documents, invitations, company_mfa, agent_review
 urlpatterns = [
+    path('company/agents/<bounded_int:pk>/documents/<str:kind>/', agent_review.owner_document),
+    path('supervision/companies/<bounded_int:company_pk>/agents/<bounded_int:pk>/documents/<str:kind>/', agent_review.admin_document),
+    path('supervision/companies/<bounded_int:company_pk>/agents/<bounded_int:pk>/review/', agent_review.review),
+    path('supervision/companies/<bounded_int:pk>/mfa/issue/', company_mfa.issue),
+    path('supervision/invitations/create/', invitations.create),
+    path('supervision/invitations/reissue/', invitations.reissue),
+    path('invitation/activate/', invitations.activate),
+    path("company/dossier/", company_dossier.owner_dossier),
+    path("company/dossier/documents/<str:kind>/", company_documents.owner_document),
+    path("supervision/companies/<bounded_int:pk>/dossier/documents/<str:kind>/", company_documents.admin_document),
+    path("supervision/companies/<bounded_int:pk>/dossier/approve/", company_documents.approve),
+    path("supervision/companies/<bounded_int:pk>/dossier/correction/", company_dossier.request_correction),
     path("csrf/", views.csrf),
     path("supervision/", supervision.overview),
     path("supervision/profile/", views.update_admin_profile),

@@ -42,7 +42,7 @@ def company_endpoint(fn):
                     if not company:return error("Compagnie indisponible.",403)
                     # Recheck under company lock after concurrent disable or role change.
                     agent = CompanyAgent.objects.filter(pk=agent.pk,user__is_active=True).first()
-                    if not agent:return error("Agent désactivé.",403)
+                    if not agent or not agent.access_allowed():return error("Agent non autorisé.",403)
                     allowed = fn.__module__ == 'fleet.boarding_views' and fn.__name__ in ('lookup','validate','history')
                     allowed = allowed or (request.method=='GET' and fn.__module__=='fleet.manifest_views' and fn.__name__ in ('manifest','manifest_pdf'))
                     allowed = allowed or (request.method=='GET' and fn.__module__=='fleet.views' and (fn.__name__=='departures' or (fn.__name__=='reservations' and agent.role==CompanyAgent.Role.CLERK)))
@@ -60,6 +60,21 @@ def company_endpoint(fn):
         except IntegrityError:
             return error("Ces informations sont déjà utilisées ou invalides.",409)
     return wrapped
+
+def agent_scope(request, qs, prefix="route__"):
+    """Legacy agents without assignment retain company access pending regularization."""
+    agent=getattr(request,"company_agent",None)
+    if not agent or not (agent.station_city or agent.station_name):
+        return qs
+    return qs.filter(**{prefix+"origin":agent.station_city,prefix+"boarding_point":agent.station_name})
+
+
+def agent_allows_route(request, route):
+    agent=getattr(request,"company_agent",None)
+    if not agent or not (agent.station_city or agent.station_name):
+        return True
+    return route.origin==agent.station_city and route.boarding_point==agent.station_name
+
 
 def integer(v, key, low, high):
     x = v.get(key)
@@ -208,7 +223,7 @@ def departures(request,company,pk=None):
     if request.method=="GET":
         if pk is not None:
             return error("Méthode non autorisée.",405)
-        qs=with_remaining(company.departures.select_related("route","bus"),timezone.now()).order_by("-starts_at","-id")
+        qs=agent_scope(request,with_remaining(company.departures.select_related("route","bus"),timezone.now())).order_by("-starts_at","-id")
         # Apply filters before pagination, always scoped to the owner.
         status = request.GET.get("status", "")
         route_id = request.GET.get("route_id", "")
@@ -343,7 +358,7 @@ def reservations(request,company,pk=None):
         from .reservation_detail import reservation_detail
         return reservation_detail(request,company,pk)
     now=timezone.now()
-    qs=BookingLeg.objects.filter(departure__company=company).select_related("booking","departure__route").order_by("-id")
+    qs=agent_scope(request,BookingLeg.objects.filter(departure__company=company).select_related("booking","departure__route"),"departure__route__").order_by("-id")
     term=search_term(request)
     if term:
         qs=qs.annotate(names_text=Cast("booking__passenger_names",TextField()),ref_text=Cast("booking__request_id",TextField()))

@@ -81,3 +81,20 @@ class ProductionSettingsTests(SimpleTestCase):
         for age in ("-1","301","forever",""):
             with self.subTest(age=age), self.assertRaises(ImproperlyConfigured):
                 production_settings({**self.env(),"SIRAGO_DB_CONN_MAX_AGE":age})
+
+    def test_identity_protections_cannot_be_disabled_in_production(self):
+        s=production_settings({**self.env(),"SIRAGO_ADMIN_MFA_REQUIRED":"0","SIRAGO_COMPANY_MFA_REQUIRED":"0","SIRAGO_AGENT_REVIEW_REQUIRED":"0"})
+        for flag in ("SIRAGO_ADMIN_MFA_REQUIRED","SIRAGO_COMPANY_MFA_REQUIRED","SIRAGO_AGENT_REVIEW_REQUIRED"):
+            self.assertIs(s[flag],True)
+
+    def test_document_encryption_fails_closed_in_production(self):
+        from unittest.mock import patch
+        from cryptography.fernet import Fernet
+        from accounts.company_documents import cipher
+        for key in ("","not-a-valid-key"):
+            with patch.dict("os.environ",{"SIRAGO_ENV":"production","SIRAGO_KYB_KEY":key}):
+                with self.assertRaises(ValueError):
+                    cipher()
+        with patch.dict("os.environ",{"SIRAGO_ENV":"production","SIRAGO_KYB_KEY":Fernet.generate_key().decode("ascii")}):
+            f=cipher()
+            self.assertEqual(f.decrypt(f.encrypt(b"test")),b"test")

@@ -10,7 +10,7 @@ from accounts.views import data,error
 from .booking_views import simulation_enabled
 from .models import Booking,Departure,TestTicketReference,TestBoarding
 from .ticket_refs import ticket_groups,ticket_code
-from .views import company_endpoint
+from .views import company_endpoint,agent_scope,agent_allows_route
 
 def access(request,company,method):
     if not simulation_enabled():return error("Contrôle TEST indisponible.",404)
@@ -47,6 +47,7 @@ def lookup(request,company):
     if denied is not None:return denied
     ref,indices,denied=resolve(company,data(request).get("code"))
     if denied is not None:return denied
+    if not agent_allows_route(request,ref.leg.departure.route):return error("Billet introuvable pour cette gare.",404)
     return JsonResponse(row(ref,indices))
 
 @company_endpoint
@@ -56,6 +57,7 @@ def validate(request,company):
     values=data(request)
     ref,indices,denied=resolve(company,values.get("code"))
     if denied is not None:return denied
+    if not agent_allows_route(request,ref.leg.departure.route):return error("Billet introuvable pour cette gare.",404)
     selected=values.get("passengers")
     if not isinstance(selected,list) or not 1<=len(selected)<=100 or any(type(i) is not int or i not in indices for i in selected) or len(set(selected))!=len(selected):
         return error("Sélection de passagers invalide.",400)
@@ -77,6 +79,7 @@ def history(request,company):
     denied=access(request,company,"GET")
     if denied is not None:return denied
     qs=TestBoarding.objects.filter(leg__departure__company=company).select_related("leg__booking","leg__departure__route","actor").order_by("-boarded_at","-id")
+    qs=agent_scope(request,qs,"leg__departure__route__")
     term=search_term(request)
     if term:
         # PostgreSQL JSON array extraction by passenger index (zero based).

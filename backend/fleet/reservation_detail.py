@@ -7,6 +7,7 @@ from django.utils import timezone
 from accounts.models import Company
 from accounts.views import error
 from .models import Booking, BookingLeg, Departure, TestBoarding
+from .views import agent_allows_route
 
 def reservation_detail(request, company, pk):
     if company.status != Company.Status.VERIFIED:
@@ -17,7 +18,7 @@ def reservation_detail(request, company, pk):
         "booking","booking__simulated_payment","booking__sandbox_checkout",
         "departure__route","departure__bus"
     ).filter(pk=pk,departure__company=company).first()
-    if leg is None:
+    if leg is None or not agent_allows_route(request,leg.departure.route):
         return error("Réservation introuvable.",404)
     b=leg.booking
     d=leg.departure

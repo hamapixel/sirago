@@ -41,6 +41,31 @@ class Company(models.Model):
         return self.name
 
 
+class CompanyDossier(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "DRAFT", "Brouillon"
+        SUBMITTED = "SUBMITTED", "Soumis"
+        CORRECTION = "CORRECTION", "À compléter"
+        VERIFIED = "VERIFIED", "Vérifié"
+    company = models.OneToOneField(Company, on_delete=models.PROTECT, related_name="dossier")
+    details = models.JSONField(default=dict)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.DRAFT)
+    revision = models.PositiveBigIntegerField(default=0)
+    correction_reason = models.CharField(max_length=300, blank=True, default="")
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class CompanyDocument(models.Model):
+    dossier = models.ForeignKey(CompanyDossier, on_delete=models.PROTECT, related_name="documents")
+    kind = models.CharField(max_length=24)
+    encrypted_content = models.BinaryField(editable=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["dossier", "kind"], name="kyb_unique_document")]
+
+
 class CompanyAgent(models.Model):
     class Role(models.TextChoices):
         CLERK = "CLERK", "Guichetier"
@@ -49,10 +74,33 @@ class CompanyAgent(models.Model):
     user = models.OneToOneField(User, on_delete=models.PROTECT, related_name="company_agent")
     company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="agents")
     role = models.CharField(max_length=16, choices=Role.choices)
+    review_status = models.CharField(max_length=16, default="LEGACY", choices=[("LEGACY","À régulariser"),("PENDING","En attente"),("VERIFIED","Vérifié"),("SUSPENDED","Suspendu")])
+    review_revision = models.PositiveBigIntegerField(default=0)
+    station_city = models.CharField(max_length=100, blank=True, default="")
+    station_name = models.CharField(max_length=200, blank=True, default="")
+    hired_on = models.DateField(null=True, blank=True)
+    identity_checked_at = models.DateTimeField(null=True, blank=True)
+    identity_checked_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name="checked_agents")
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def access_allowed(self):
+        from django.conf import settings
+        if self.review_status == "LEGACY":
+            return not settings.SIRAGO_AGENT_REVIEW_REQUIRED
+        return self.review_status == "VERIFIED" and bool(self.station_city and self.station_name and self.hired_on and self.identity_checked_at)
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(role__in=["CLERK","CONTROLLER"]),name="accounts_agent_role")]
+
+
+class AgentDocument(models.Model):
+    agent = models.ForeignKey(CompanyAgent, on_delete=models.PROTECT, related_name="identity_documents")
+    kind = models.CharField(max_length=16)
+    encrypted_content = models.BinaryField(editable=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["agent", "kind"], name="agent_unique_document")]
 
 
 class Notification(models.Model):
@@ -165,3 +213,12 @@ class AdminAction(models.Model):
     after = models.CharField(max_length=32)
     reason = models.CharField(max_length=300)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+
+class AccountInvitation(models.Model):
+    user = models.OneToOneField(User, on_delete=models.PROTECT, related_name="account_invitation")
+    token_digest = models.CharField(max_length=64, unique=True, editable=False)
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    issued_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="issued_invitations")
+    created_at = models.DateTimeField(auto_now_add=True)

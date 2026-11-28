@@ -76,6 +76,8 @@ def profile(user):
             if company.banner:
                 result["company"]["banner"] = company.banner
             result["company_role"] = agent.role if agent else "OWNER"
+            if agent:
+                result["agent"] = {"matricule": f"SRG-AG-{agent.pk:08d}", "station_city": agent.station_city, "station_name": agent.station_name}
     return result
 
 @never_cache
@@ -124,6 +126,9 @@ def register(request, role):
         return error(str(exc))
     except IntegrityError:
         return error("Ce téléphone ou cet email est déjà associé à un compte.", 409)
+    from .mfa import begin, required
+    if required(user):
+        return begin(request, user)
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     return JsonResponse(profile(user), status=201)
 
@@ -168,11 +173,10 @@ def sign_in(request):
     except ValueError as exc:
         return error(str(exc))
     agent=CompanyAgent.objects.select_related("company").filter(user=user).first()
-    if agent and agent.company.status!=Company.Status.VERIFIED:
-        return error("Accès de la compagnie indisponible.",403)
-    from django.conf import settings
-    if user.is_superuser and settings.SIRAGO_ADMIN_MFA_REQUIRED:
-        from .mfa import begin
+    if agent and (agent.company.status!=Company.Status.VERIFIED or not agent.access_allowed()):
+        return error("Accès agent indisponible. Contactez votre responsable pour la vérification.",403)
+    from .mfa import begin, required
+    if required(user):
         return begin(request, user)
     request.session.pop("admin_mfa_pending", None)
     login(request, user)

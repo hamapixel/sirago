@@ -5,7 +5,7 @@ from accounts.models import Company
 from accounts.views import error
 from .models import Booking,Departure,TestBoarding
 from .availability import active_legs
-from .views import company_endpoint,TZ
+from .views import company_endpoint,TZ,agent_scope
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4,landscape
 from reportlab.lib.colors import HexColor
@@ -40,6 +40,8 @@ def manifest_data(company,pk):
 def access(request,company,pk):
     if request.method!="GET":return None,error("Méthode non autorisée.",405)
     if company.status!=Company.Status.VERIFIED:return None,error("Compagnie non validée.",403)
+    if not agent_scope(request,Departure.objects.filter(pk=pk,company=company)).exists():
+        return None,error("Départ introuvable.",404)
     result=manifest_data(company,pk)
     if result is not None and getattr(request,"company_agent",None):
         for key in ("simulated_amount","sandbox_amount","pending_amount","real_amount"):result.pop(key,None)

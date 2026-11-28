@@ -11,7 +11,7 @@ class CompanyAdmin(admin.ModelAdmin):
     list_display = ("name", "city", "owner", "status", "created_at")
     list_filter = ("status", "city")
     search_fields = ("name", "owner__phone", "owner__email")
-    readonly_fields = ("created_at", "owner")
+    readonly_fields = ("created_at", "owner", "status", "name", "city", "address", "registration_number")
     def has_add_permission(self, request):
         return False
     def has_delete_permission(self, request, obj=None):
