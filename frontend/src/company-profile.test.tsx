@@ -3,6 +3,7 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import CompanyProfile from './CompanyProfile';
 import {DossierSummary,DocumentList,type CompanyDossierData} from './CompanyDossier';
 import {choices} from './AdminOperations';
+import {AgentDetails,type Agent} from './CompanyAgents';
 import type {Account} from './auth-api';
 const account:Account={first_name:'Awa',last_name:'Test',phone:null,email:'test@example.com',role:'COMPANY',company:{name:'Transport Test',status:'VERIFIED',city:'Bamako'}};
 it('affiche le profil professionnel et distingue les fonctions à venir',()=>{const html=renderToStaticMarkup(<CompanyProfile account={account} onUpdated={()=>{}} onLogout={()=>{}}/>);for(const v of ['Transport Test','Compagnie vérifiée','Informations de la compagnie','Informations du responsable','Sécurité du compte','Agents de la compagnie','Réservations et embarquements','Déconnexion'])expect(html).toContain(v)});
@@ -29,4 +30,11 @@ it('affiche les liens privés des justificatifs et la validation seulement pour 
  expect(admin).toContain('Non déposé · obligatoire');
  expect(choices('companies',{id:42,created_at:'',status:'PENDING',dossier})).not.toContain('KYB_APPROVE');
  expect(choices('companies',{id:42,created_at:'',status:'PENDING',dossier:{...dossier,documents_complete:true}})).toContain('KYB_APPROVE');
+});
+
+it('présente le matricule, la gare et le contrôle déclaré sans prétendre à une vérification indépendante',()=>{
+ const a:Agent={id:1,matricule:'SRG-AG-00000001',first_name:'Awa',last_name:'Test',phone:'+22370000000',email:'',role:'CLERK',active:true,station_city:'Bamako',station_name:'Gare A',hired_on:'2025-01-01',identity_checked_at:'2026-11-28T12:00:00Z',identity_checked_by:'Responsable Test',created_at:'2026-11-28T12:00:00Z',last_login:null};
+ const html=renderToStaticMarkup(<AgentDetails agent={a}/>);
+ for(const value of ['SRG-AG-00000001','Bamako · Gare A','2025-01-01','Attesté par Responsable Test','Jamais'])expect(html).toContain(value);
+ expect(renderToStaticMarkup(<AgentDetails agent={{...a,station_name:'',identity_checked_at:null}}/>)).toContain('À régulariser');
 });
