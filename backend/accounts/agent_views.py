@@ -10,7 +10,7 @@ from django.http import JsonResponse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods,require_POST
-from .models import Company,CompanyAgent,User
+from .models import Company,CompanyAgent,User,PushSubscription
 from .views import data,error,field,phone_number
 
 def owner_company(request):
@@ -23,6 +23,7 @@ def owner_company(request):
 def row(a):
     u=a.user
     return {"id":a.pk,"matricule":f"SRG-AG-{a.pk:08d}","first_name":u.first_name,"last_name":u.last_name,"phone":u.phone,"email":u.email,"role":a.role,"active":u.is_active,
+            "review_status":a.review_status,"review_revision":a.review_revision,"documents":list(a.identity_documents.order_by("kind").values_list("kind",flat=True)),
             "station_city":a.station_city,"station_name":a.station_name,"hired_on":a.hired_on.isoformat() if a.hired_on else None,
             "identity_checked_at":a.identity_checked_at.isoformat() if a.identity_checked_at else None,
             "identity_checked_by":a.identity_checked_by.get_full_name() or a.identity_checked_by.username if a.identity_checked_by else None,
@@ -69,7 +70,7 @@ def agents(request):
             u=User(username=uuid.uuid4().hex,role=User.Role.COMPANY,first_name=field(v,"first_name",150),last_name=field(v,"last_name",150),phone=phone_number(field(v,"phone",30)),email=email)
             set_password(u,v)
             u.save()
-            a=CompanyAgent.objects.create(user=u,company=c,role=role,**details)
+            a=CompanyAgent.objects.create(user=u,company=c,role=role,review_status="PENDING",**details)
             notify_admins("COMPANY_REVIEW","Nouvel agent déclaré","Une compagnie a déclaré un agent. Consultez sa fiche dans la supervision.")
             return JsonResponse(row(a),status=201)
     except ValidationError as exc:return error(" ".join(exc.messages))
@@ -90,10 +91,13 @@ def agent_update(request,pk):
             u=User.objects.select_for_update().get(pk=a.user_id)
             v=data(request)
             action=v.get("action")
+            if a.review_status=="SUSPENDED" and action!="disable":return error("Agent suspendu par SiraGo. Seul le Superadmin peut lever cette suspension.",403)
             if action=="disable":
                 u.is_active=False
                 u.set_unusable_password()
-                u.save(update_fields=["is_active","password"])
+                u.session_version+=1
+                u.save(update_fields=["is_active","password","session_version"])
+                PushSubscription.objects.filter(recipient=u).delete()
             elif action in ("enable","reset_password"):
                 if action=="reset_password" and not u.is_active:return error("Réactivez cet agent.",409)
                 set_password(u,v)
@@ -104,12 +108,24 @@ def agent_update(request,pk):
                     raise ValueError("Champs de la fiche invalides.")
                 details=professional_details(c,v,request.user)
                 for key,value in details.items():setattr(a,key,value)
-                a.save(update_fields=list(details))
+                a.review_status="PENDING"
+                a.review_revision+=1
+                a.save(update_fields=[*details,"review_status","review_revision"])
+                notify_admins("COMPANY_REVIEW","Fiche agent modifiée","Une fiche agent doit être réexaminée.")
             elif action=="role":
                 role=v.get("role")
                 if role not in CompanyAgent.Role.values:raise ValueError("Rôle invalide.")
-                a.role=role;a.save(update_fields=["role"])
+                if a.role!=role:
+                    a.role=role
+                    a.review_status="PENDING"
+                    a.review_revision+=1
+                    a.save(update_fields=["role","review_status","review_revision"])
+                    notify_admins("COMPANY_REVIEW","Rôle agent modifié","Une fiche agent doit être réexaminée.")
             else:raise ValueError("Action invalide.")
+            if action in ("profile","role"):
+                u.session_version+=1
+                u.save(update_fields=["session_version"])
+                PushSubscription.objects.filter(recipient=u).delete()
             a.user=u
             return JsonResponse(row(a))
     except ValidationError as exc:return error(" ".join(exc.messages))
