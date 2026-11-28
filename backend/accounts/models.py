@@ -41,6 +41,21 @@ class Company(models.Model):
         return self.name
 
 
+class CompanyDossier(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "DRAFT", "Brouillon"
+        SUBMITTED = "SUBMITTED", "Soumis"
+        CORRECTION = "CORRECTION", "À compléter"
+        VERIFIED = "VERIFIED", "Vérifié"
+    company = models.OneToOneField(Company, on_delete=models.PROTECT, related_name="dossier")
+    details = models.JSONField(default=dict)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.DRAFT)
+    revision = models.PositiveBigIntegerField(default=0)
+    correction_reason = models.CharField(max_length=300, blank=True, default="")
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class CompanyAgent(models.Model):
     class Role(models.TextChoices):
         CLERK = "CLERK", "Guichetier"
