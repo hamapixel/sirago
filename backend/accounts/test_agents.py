@@ -26,6 +26,10 @@ class AgentTests(TestCase):
         self.assertNotIn("password",self.client.get(self.url).json()["items"][0])
         self.client.logout()
         r=self.post("/api/v1/auth/login/",{"identifier":"70000002","password":self.payload["password"]})
+        self.assertEqual(r.status_code,403)
+        # This test checks normal login after review; the actual approval is tested separately.
+        CompanyAgent.objects.filter(pk=a.pk).update(review_status="VERIFIED")
+        r=self.post("/api/v1/auth/login/",{"identifier":"70000002","password":self.payload["password"]})
         self.assertEqual(r.status_code,200,r.content)
         self.assertEqual(r.json()["company_role"],"CONTROLLER")
         self.assertEqual(r.json()["company"]["name"],self.company.name)
