@@ -3,6 +3,7 @@ import os
 from cryptography.fernet import InvalidToken
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
+from django.db.models import Prefetch
 from accounts.models import AdminMFA, AgentDocument, Company, CompanyAgent, CompanyDocument
 from accounts.company_documents import cipher, decrypt, REQUIRED
 from accounts.agent_review import decrypt as decrypt_agent, KINDS
@@ -28,7 +29,7 @@ class Command(BaseCommand):
             problems.append("Une clé documentaire Fernet dédiée et valide est requise.")
         companies = Company.objects.filter(status=Company.Status.VERIFIED)
         missing = 0
-        for company in companies.prefetch_related("dossier__documents").iterator(chunk_size=100):
+        for company in companies.prefetch_related(Prefetch("dossier__documents", queryset=CompanyDocument.objects.defer("encrypted_content"))).iterator(chunk_size=100):
             dossier = getattr(company, "dossier", None)
             if not dossier or dossier.status != "VERIFIED" or not set(REQUIRED).issubset(d.kind for d in dossier.documents.all()):
                 missing += 1
@@ -38,7 +39,7 @@ class Command(BaseCommand):
         if owners:
             problems.append(f"Responsables de compagnies actives sans MFA : {owners}.")
         agents = 0
-        for agent in CompanyAgent.objects.filter(company__status=Company.Status.VERIFIED,user__is_active=True).prefetch_related("identity_documents").iterator(chunk_size=100):
+        for agent in CompanyAgent.objects.filter(company__status=Company.Status.VERIFIED,user__is_active=True).prefetch_related(Prefetch("identity_documents", queryset=AgentDocument.objects.defer("encrypted_content"))).iterator(chunk_size=100):
             if (agent.review_status != "VERIFIED" or not agent.access_allowed()
                     or not set(KINDS).issubset(d.kind for d in agent.identity_documents.all())):
                 agents += 1
@@ -47,7 +48,7 @@ class Command(BaseCommand):
         if key_ok:
             unreadable = 0
             for model, reader in ((CompanyDocument, decrypt), (AgentDocument, decrypt_agent)):
-                for doc in model.objects.all().iterator(chunk_size=20):
+                for doc in model.objects.all().iterator(chunk_size=1):
                     try:
                         reader(doc)
                     except (InvalidToken, ValueError, UnicodeError):
