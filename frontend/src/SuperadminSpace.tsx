@@ -9,6 +9,7 @@ import SettlementSpace from './SettlementSpace';
 import FinancialReport from './FinancialReport';
 import AdminProfile,{adminDisplayName} from './AdminProfile';
 import type {Account} from './auth-api';
+import AdminInvitation from './AdminInvitation';
 import AdminOperations,{AdminActionHistory,type AdminKind} from './AdminOperations';
 
 type Tab='home'|'companies'|'travelers'|'support'|'commissions'|'settlements'|'finances'|'profile'|'actions';
@@ -46,6 +47,7 @@ export default function SuperadminSpace({account,onUpdated,onLogout,sessionError
  {tab==='settlements'&&<SettlementSpace revision={revision}/>}
  {tab==='finances'&&<FinancialReport revision={revision}/>}
  {tab==='actions'&&<AdminActionHistory revision={revision}/>}
+ {(tab==='companies'||tab==='travelers')&&<AdminInvitation key={tab} role={tab==='companies'?'COMPANY':'TRAVELER'} onSaved={()=>setRevision(v=>v+1)}/>}
  {tab==='profile'&&<AdminProfile account={account} onUpdated={onUpdated} onLogout={onLogout}/>}
  {tab!=='home'&&tab!=='commissions'&&tab!=='settlements'&&tab!=='finances'&&tab!=='profile'&&tab!=='actions'&&<article className="panel super-list"><SearchField value={q} onChange={v=>{setQ(v);setPage(1)}} placeholder={tab==='companies'?'Nom, ville ou responsable…':tab==='travelers'?'Nom, email ou téléphone…':'Sujet ou demandeur…'}/><label>{t("Statut")}<select value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}><option value="">Tous les statuts</option>{filters[tab].map(s=><option key={s} value={s}>{labels[s]}</option>)}</select></label>{rows&&<><small>{rows.total} résultat(s)</small>{rows.items.length===0&&<p>Aucun résultat trouvé.</p>}{rows.items.map(r=><article className="super-row" key={r.id}><div><strong>{r.name||r.subject}</strong><small>{r.city||r.reference||'Voyageur'}{r.owner?' · '+r.owner:r.requester?' · '+r.requester:''}</small><small>Créé le {dayText(r.created_at)}</small></div><span className="super-state">{labels[r.status||(r.active?'ACTIVE':'INACTIVE')]}</span><AdminOperations kind={tab as AdminKind} id={r.id} onSaved={()=>setRevision(v=>v+1)}/></article>)}<Pagination page={page} size={rows.page_size} total={rows.total} onChange={setPage}/></>}</article>}
  {tab!=='profile'&&<small className="super-note">{tab==='finances'?'Rapport TEST · Hors frais SasPay.':tab==='settlements'?'Reversements simulés · Aucun transfert réel.':tab==='commissions'?'Commissions TEST · Aucun reversement réel.':'Opérations sensibles protégées par la double authentification et journalisées.'}</small>}<footer>Propulsé par BTDIGIT</footer></section></main></div>
